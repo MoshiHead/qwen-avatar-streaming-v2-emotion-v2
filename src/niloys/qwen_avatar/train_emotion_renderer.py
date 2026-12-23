@@ -74,6 +74,8 @@ MARKER = "QWEN_EMOTION_V4"
 CAT_NAMES = ["data", "gen", "base", "transition", "offset"]
 STAGE_WEIGHTS = {"early": "0.40,0,0.30,0.15,0.15", "final": "0.25,0.30,0.20,0.15,0.10"}
 EXIT_GATE_FAILED = 3
+EXIT_STALE = 5              # --check_current: the stage's renderer is missing or was built from different inputs
+EVAL_OFFSET = 1.0           # the gate's "offset" set: talking + 1.0 x the data's peak expression (renderer capability)
 
 
 # ---------------------------------------------------------------- teacher (unchanged inference path)
@@ -421,7 +423,11 @@ def build_bank(args, device, log, stage):
     lo, hi = tr.min(0).values, tr.max(0).values
     margin = 0.10 * (hi - lo)
     log("bank train frames per category: " + json.dumps(B.counts()))
-    return {"seqs": B.seqs, "mu_n": mu_n, "offsets": offsets, "default_offset": dflt, "range_lo": lo - margin,
+    # eval_offset: the gate's "offset" set draws talking + EVAL_OFFSET x the data's peak expression -- a renderer
+    # CAPABILITY test (does it draw the data's real expression?), independent of the runtime display offset, which is
+    # 0 for a residual LoRA (its output already carries the expression; a 0 here would make that gate set empty).
+    return {"seqs": B.seqs, "mu_n": mu_n, "offsets": offsets, "default_offset": dflt, "eval_offset": EVAL_OFFSET,
+            "range_lo": lo - margin,
             "range_hi": hi + margin, "gain": gain, "hash": bank_hash(args, stage), "stage": stage}
 
 
@@ -488,7 +494,9 @@ def make_eval_set(bank, blink_len, open_ph, n_per=16, win=16, seed=1234):
     the full peak offset, vs the same talking without it), gen (the real LoRA output vs the original
     adapter on the same clip; final stage), windows data/base/transition/gen for the temporal metrics."""
     rng = random.Random(seed)
-    S, mu_n, offs, dflt = bank["seqs"], bank["mu_n"], bank["offsets"], bank["default_offset"]
+    S, mu_n, offs = bank["seqs"], bank["mu_n"], bank["offsets"]
+    # older cached banks have no eval_offset: they were built with default_offset 1.0 (B1) -> the same set
+    dflt = float(bank.get("eval_offset", bank["default_offset"]))
     M, PH = [], []
     n_ph = max(blink_len, 1)
 
@@ -739,7 +747,7 @@ def require_gates(paths, log, strict=True):
         log(f"prerequisite gate passed: {p}")
 
 
-def parse_args():
+def parse_args(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--stage", required=True, choices=["early", "final"])
     ap.add_argument("--emotion_data", required=True, help="output of qwen_avatar.emotion_data")
@@ -799,7 +807,12 @@ def parse_args():
     ap.add_argument("--rebuild_bank", action="store_true")
     ap.add_argument("--restart", action="store_true", help="ignore latest_state.pt (do not resume)")
     ap.add_argument("--no_gate_exit", action="store_true", help="smoke tests only: exit 0 even if the gate fails")
-    a = ap.parse_args()
+    ap.add_argument("--check_current", action="store_true",
+                    help="only check whether OUT already holds this stage's renderer built from EXACTLY these inputs "
+                         "(data, LoRA pack weights + runtime defaults, bank options, training recipe: the bank hash "
+                         "stored in the renderer). Exit 0 = current, 5 = missing or stale (e.g. a B2 renderer distilled "
+                         "on an older LoRA pack). Trains nothing.")
+    a = ap.parse_args(argv)
     if a.stage == "final" and not a.emotion_pack:
         raise SystemExit("--stage final needs --emotion_pack (the trained LoRA)")
     if not a.cat_weights:
@@ -821,8 +834,32 @@ def save_eval_png(path, ev, S, bank_ids):
         print(f"[emo-renderer] preview image skipped: {ex!r}", flush=True)
 
 
-def main():
-    a = parse_args()
+def check_current(a) -> int:
+    """--check_current: is OUT's renderer for this stage built from exactly the current inputs? The renderer pack stores
+    the bank hash it was distilled on (data, LoRA pack weights + runtime defaults, bank options, recipe). A notebook that
+    only checks that the file exists keeps an old renderer forever (05c v1: a B2 renderer distilled on 2026-12-20 was
+    reused for a LoRA pack re-trained on 2026-12-23, with an older blink composite and loss mask)."""
+    final_name = "renderer_early.pt" if a.stage == "early" else "renderer_emotion_final.pt"
+    p = Path(a.out) / final_name
+    want = bank_hash(a, a.stage)
+    if not p.exists():
+        print(f"[emo-renderer] check: {p} does not exist (current inputs: bank {want})", flush=True)
+        return EXIT_STALE
+    er = torch.load(str(p), map_location="cpu", weights_only=False).get("emotion_renderer") or {}
+    have = er.get("bank")
+    if have == want and er.get("gate_pass", True):
+        print(f"[emo-renderer] check: {final_name} is CURRENT (bank {want}, gate passed)", flush=True)
+        return 0
+    why = (f"bank {have} != current inputs {want}" if have != want else "its gate did not pass")
+    print(f"[emo-renderer] check: {final_name} is STALE ({why}; built from pack {Path(er.get('emotion_pack') or '-').name}, "
+          f"blink {er.get('blink_mode')}). It must be re-distilled on the current inputs.", flush=True)
+    return EXIT_STALE
+
+
+def main(argv=None):
+    a = parse_args(argv)
+    if a.check_current:
+        return check_current(a)
     torch.manual_seed(a.seed)
     random.seed(a.seed)
     np.random.seed(a.seed)

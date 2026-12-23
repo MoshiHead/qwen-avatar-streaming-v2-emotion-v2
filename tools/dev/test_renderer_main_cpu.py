@@ -185,4 +185,35 @@ check("... and its pack says gate_pass = True with the selected step",
 rc, log8 = run(tmp / "o_final2", "final", 20, tmp / "init_same.pt", ["--require_gate", str(o3 / "gate.json")])
 check("the next stage starts behind a passed gate (and still fails its own gate with this stub: exit 3)",
       rc == 3 and "prerequisite gate passed" in log8, str(rc))
+
+# ---- 8. --check_current: the notebook must not reuse a renderer distilled from other inputs (05c v1 reused a B2 renderer
+#         from an older LoRA pack because only the file's existence was checked)
+rc, log9 = run(o3, "early", 40, tmp / "init_same.pt", ["--check_current"])
+check("--check_current: a gated renderer built from exactly these inputs is CURRENT (exit 0, nothing trained)",
+      rc == 0 and "CURRENT" in log9 and "stage early (" not in log9, str(rc))
+rc, log10 = run(o3, "early", 40, tmp / "init_same.pt", ["--check_current", "--n_trans", "7"])
+check("--check_current: changed bank options -> STALE (exit 5)", rc == TR.EXIT_STALE == 5 and "STALE" in log10, str(rc))
+rc, log11 = run(o2, "early", 20, tmp / "init_same.pt", ["--check_current"])
+check("--check_current: an UNGATED (smoke) renderer is never current", rc == 5 and "did not pass" in log11, str(rc))
+rc, log12 = run(tmp / "o_missing", "early", 20, tmp / "init_same.pt", ["--check_current"])
+check("--check_current: no renderer -> exit 5", rc == 5 and "does not exist" in log12, str(rc))
+from qwen_avatar.pack_defaults import main as _pdm                    # noqa: E402
+_retuned = tmp / "emotion_adapter_retuned.pt"
+_pdm(["--pack", str(FX.pack_path), "--out", str(_retuned), "--offset", "0"])
+_er = torch.load(tmp / "o_final" / "renderer_emotion_final.pt", map_location="cpu", weights_only=False)
+_er["emotion_renderer"]["gate_pass"] = True                            # pretend the smoke B2 had passed its gate
+torch.save(_er, tmp / "o_final" / "renderer_emotion_final.pt")
+_fin = ["--require_gate", str(o1 / "gate.json"), "--no_gate_exit"]
+rc, log13 = run(tmp / "o_final", "final", 20, tmp / "init_same.pt", [*_fin, "--check_current"])
+check("--check_current (final): the B2 renderer of THIS pack is current", rc == 0, f"{rc} {log13[-160:]}")
+argv = ["x", "--stage", "final", "--emotion_data", str(FX.data), "--base", str(FX.base_path), "--orig", str(tmp / "renderer_narrow.pt"),
+        "--init", str(tmp / "init_same.pt"), "--teacher", str(tmp / "teacher.ckpt"), "--ref", "none", "--out", str(tmp / "o_final"),
+        "--steps", "20", "--batch", "2", "--eval_every", "20", "--log_every", "10", "--warmup", "5", "--gen_clips", "0",
+        "--n_trans", "6", "--n_offset_bank", "4", "--eval_frames", "6", "--eval_window", "12", "--device", "cpu",
+        "--blink_mode", "none", "--emotion_pack", str(_retuned), *_fin, "--check_current"]
+buf = io.StringIO()
+with contextlib.redirect_stdout(buf):
+    rc = TR.main(argv[1:])
+check("--check_current (final): the same B2 renderer is STALE for a pack with other runtime defaults (offset 1 -> 0)",
+      rc == 5 and "STALE" in buf.getvalue(), str(rc))
 print(f"\nALL {n_ok} MAIN() END-TO-END CPU CHECKS PASSED")

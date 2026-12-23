@@ -58,6 +58,20 @@ def _mean(v):
     return sum(v) / max(1, len(v))
 
 
+RUNTIME_EXPR_MAX = 1.5      # renderers are trained / gated on <= ~1.5x the data's expression (offsets 0.3-1.5x, clips 0.6-1.3x)
+
+
+def runtime_expression_size(disp: dict, peak, offset: float) -> dict:
+    """{emotion id: |LoRA displacement + offset x peak| / |peak|}: the expression the service SHOWS (the engine adds
+    offset x the peak data offset after the sampler), in units of the data's own peak expression."""
+    out = {}
+    for e, d in disp.items():
+        pn = float(peak[e].norm())
+        if pn > 1e-6:
+            out[e] = float((d + float(offset) * peak[e]).norm() / pn)
+    return out
+
+
 def synthetic_base(path: Path, k: int = 2, L: int = 2):
     cfg = StudentConfig(helium_dim=520 * (k + 1), d_model=128, n_layers=3, n_heads=4, ffn_dim=256,
                         attn_window=16, lookahead=L)
@@ -323,6 +337,7 @@ def main():
         raw_margin = 2.0 * off_max if off_max > 1e-6 else 6.0
         norm_max, raw_max, startup, base_raw_max = 0.0, 0.0, 0.0, 0.0
         lips, dsp = [], {}
+        dvec, amps = {}, {}            # raw displacement vector per (emotion, cfg); articulation amplitude ratios
         with torch.no_grad():
             for cf in sorted({1.0, dcfg, 2.0}):        # cf, not cfg: cfg is the StudentConfig
                 nul_full = free(NULL_IDX, cf)
@@ -349,9 +364,13 @@ def main():
                     va = va[1:] - va[:-1]
                     va = (va - va.mean(0)).flatten()
                     lips.append(float((va * vb).sum() / (va.norm() * vb.norm()).clamp_min(1e-8)))
+                    # articulation AMPLITUDE (the correlation above is scale-invariant: a mouth that moves half
+                    # as much still correlates ~1.0 -- the 05b v1 run had vel corr 0.95 with ~0.5x face energy)
+                    amps.setdefault(e, []).append(float(va.norm() / vb.norm().clamp_min(1e-8)))
                     # RAW displacement of the label (mean cancels; the service's motion gain applies)
-                    dsp[e] = dsp.get(e, 0.0) + float(((fr.reshape(-1, 32).mean(0).cpu() -
-                                                       nul.reshape(-1, 32).mean(0).cpu()) * gain * std).norm()) / 3.0
+                    dv = (fr.reshape(-1, 32).mean(0).cpu() - nul.reshape(-1, 32).mean(0).cpu()) * gain * std
+                    dvec[(e, cf)] = dv
+                    dsp[e] = dsp.get(e, 0.0) + float(dv.norm()) / 3.0
         raw_limit = base_raw_max + raw_margin
         print(f"  [info] test voice (runtime-visible steps, motion_gain={gain:.2f}): raw max|motion|={raw_max:.2f} "
               f"(limit {raw_limit:.1f} = base {base_raw_max:.1f} + {raw_margin:.1f}), "
@@ -368,6 +387,26 @@ def main():
             ratio = max(dsp[e] / ok_off[e] for e in ok_off)
             check("9c expression size within 4x the data offsets (raw units)", ratio < 4.0,
                   f"max ratio={ratio:.2f}")
+            # 9e what the service SHOWS at the pack defaults: LoRA displacement at the default guidance PLUS the
+            # display offset the engine adds (defaults.offset x the peak data offset). The residual LoRA already
+            # produces ~1x the data's expression; the old pack default offset 1.0 stacked a second copy on top
+            # (~2.2x: distorted happy / surprise / disgust, mouth held open). The renderers are trained and gated
+            # on <= ~1.5x the data's expression (synthetic offsets 0.3-1.5x, real clips 0.6-1.3x).
+            poff = float((ep.get("defaults") or {}).get("offset", 0.0) or 0.0)
+            rt = {EMOTION_NAMES[e]: v for e, v in runtime_expression_size(
+                {e: dvec[(e, dcfg)] for e in ok_off if (e, dcfg) in dvec}, peak, poff).items()}
+            if rt:
+                print(f"  [info] runtime expression size at the pack defaults (cfg {dcfg:g}, display offset {poff:g}), "
+                      f"x the data's peak expression: " + json.dumps({k_: round(v_, 2) for k_, v_ in rt.items()}))
+                check(f"9e runtime expression <= {RUNTIME_EXPR_MAX:g}x the data's expression (LoRA + display offset, pack defaults)",
+                      max(rt.values()) <= RUNTIME_EXPR_MAX,
+                      f"max {max(rt.values()):.2f} ({max(rt, key=rt.get)}); display offset {poff:g}"
+                      + (" -- the offset double-counts the expression: set it to 0" if poff > 0 else ""))
+        if amps:
+            amp = {EMOTION_NAMES[e]: round(sum(v) / len(v), 3) for e, v in amps.items()}
+            print(f"  [info] articulation amplitude per emotion (emotion row / original, velocity norm): {json.dumps(amp)}")
+            check("9f articulation amplitude preserved (>= 0.7x the original adapter's, every emotion)",
+                  min(amp.values()) >= 0.7, f"min {min(amp.values()):.3f} ({min(amp, key=amp.get)})")
         # 9d TRUE stability: free-run WITHOUT the clamp. The clamp is a runtime safety net, not a
         # crutch -- a pack that only stays in range because of it is exaggerated / pinned and must
         # not be exported. (The open-loop design in QWEN_EMOTION_V3 is what makes this pass.)
@@ -398,6 +437,14 @@ def main():
         m10[0, -3:] = False
         s1 = slow_component(x10, m10, 1)
         check("10a slow win=1 is identity", torch.equal(s1, x10))
+        # 10k the display offset double-count (05b v1): a LoRA that reproduces the data's expression (+ offset 1.0) = 2x
+        pk10 = torch.zeros(7, 32)
+        pk10[2, :4] = torch.tensor([3.0, -2.0, 1.0, 2.0])
+        lora_d = {2: 1.15 * pk10[2]}
+        r1, r0 = runtime_expression_size(lora_d, pk10, 1.0)[2], runtime_expression_size(lora_d, pk10, 0.0)[2]
+        check("10k runtime size: LoRA 1.15x + offset 1.0 = 2.15x is flagged; offset 0 = 1.15x passes",
+              abs(r1 - 2.15) < 1e-4 and r1 > RUNTIME_EXPR_MAX and abs(r0 - 1.15) < 1e-4 and r0 <= RUNTIME_EXPR_MAX,
+              f"{r1:.2f} / {r0:.2f}")
         s3 = slow_component(x10, m10, 3)
         mid = (x10[0, 4] + x10[0, 5] + x10[0, 6]) / 3.0
         check("10b slow averages the window", torch.allclose(s3[0, 5], mid, atol=1e-5),

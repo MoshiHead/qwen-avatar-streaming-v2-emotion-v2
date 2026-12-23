@@ -69,6 +69,10 @@ def main() -> int:
                     help="write this motion_clamp into the exported pack (0 = off). Use the value "
                          "diagnose_emotion recommends when it reports the clamp is clipping a raw-safe "
                          "pack; the default keeps the pack's stored clamp")
+    ap.add_argument("--apply_offset", type=float, default=None,
+                    help="write this display offset (defaults.offset) into the exported pack. The residual LoRA "
+                         "already produces the data's whole expression, so the runtime display offset must be 0 "
+                         "(a pack trained with the old default 1.0 shows ~2x the expression); default: keep")
     ap.add_argument("--apply", action="store_true",
                     help="write the winning pack to run/emotion_adapter.pt + run/best.pt")
     ap.add_argument("--device", default="cuda" if torch.cuda.is_available() else "cpu")
@@ -150,6 +154,12 @@ def main() -> int:
             old = float(ep.get("motion_clamp") or 0.0)
             ep["motion_clamp"] = max(0.0, float(a.apply_clamp))
             print(f"[reselect] motion_clamp {old:g} -> {ep['motion_clamp']:g} in the exported pack")
+        if a.apply_offset is not None:
+            d = dict(ep.get("defaults") or {})
+            old = d.get("offset")
+            d["offset"] = float(a.apply_offset)
+            ep["defaults"] = d
+            print(f"[reselect] display offset {old} -> {d['offset']:g} in the exported pack")
         atomic_torch_save(ep, run / "emotion_adapter.pt")
         atomic_torch_save(ep, run / "best.pt")
         info = {"emotion_adapter": str(run / "emotion_adapter.pt"), "from": best_path.name,

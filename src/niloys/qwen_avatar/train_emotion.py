@@ -654,8 +654,11 @@ def main():
                     help="best-checkpoint score (stable_score gates on OOD stability + lip-sync)")
     ap.add_argument("--early_stop", type=int, default=0,
                     help="evals without score improvement before stopping (0 = off: train all --steps; a pack is saved at every eval and the best is selected afterwards)")
-    ap.add_argument("--default_offset", type=float, default=1.0,
-                    help="additive data-driven peak-offset strength stored as the pack default (0 = off)")
+    ap.add_argument("--default_offset", type=float, default=0.0,
+                    help="runtime display offset stored as the pack default (0 = off, the default). The residual "
+                         "target already contains the WHOLE expression (slow(m - base)), so any display offset is "
+                         "added on top of it: 1.0 doubles the expression (mouth held open, damped lip movement, "
+                         "faces outside what the renderers were trained on). Only for --target full experiments.")
     ap.add_argument("--no_save_every_eval", dest="save_every_eval", action="store_false",
                     help="do not keep packs/stepNNNNNN.pt of every evaluation")
     ap.set_defaults(save_every_eval=True)

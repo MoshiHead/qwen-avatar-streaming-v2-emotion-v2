@@ -324,7 +324,8 @@ The pack is loaded exactly like the service loads it (LoRA merged, CUDA graph). 
    when the runtime test fails, so a failing pack still produces its renderer evidence.
 4. **2×3 grids** on the test audio at guidance 1.0 / 1.5 / 2.0. **Judge:** every panel speaks in sync;
    the labels differ visibly (brows, eyes, mouth corners); `none` (not shown) is the original avatar.
-   If expressions are weak, use a higher `EMOTION_CFG` at runtime (or `EMOTION_OFFSET` 0.3-0.6) before retraining.
+   If expressions are weak, use a higher `EMOTION_CFG` at runtime before retraining. Keep the display offset at 0: the
+   LoRA already produces the data's expression, an offset stacks a second copy on top (mouth held open, damped lip-sync).
 '''),
 ("code", r'''
 header("Section 9 · Evaluate")
@@ -335,7 +336,7 @@ if not PACK.exists():
 if RESELECT_PACKS:
     rc, out = psh(f'"$PY" -m qwen_avatar.reselect_emotion --base {shlex.quote(str(ADAPTER))} '
                   f'--run {shlex.quote(str(RUN))} --test_wav {shlex.quote(str(TEST))} '
-                  f'--mimi "$W/mimi.safetensors" --device cuda --apply --apply_clamp {MOTION_CLAMP:g}',
+                  f'--mimi "$W/mimi.safetensors" --device cuda --apply --apply_clamp {MOTION_CLAMP:g} --apply_offset {DEFAULT_OFFSET:g}',
                   check=False)
     if rc == 0:
         ok("Re-selection: the best pack by the current metrics is applied (see the table above).")

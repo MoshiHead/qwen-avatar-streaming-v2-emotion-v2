@@ -193,4 +193,22 @@ check("eval set from the real bank: data / offset / gen transfer sets, base / tr
       set(idx["transfer"]) == {"data", "offset", "gen"} and {"base", "transition", "gen", "data"} <= set(idx["windows"]))
 check("eval 'gen' frames pair with the SAME clip's talking motion",
       all(len(idx["pair_ref"]["gen"][e]) == len(idx["transfer"]["gen"][e]) for e in idx["transfer"]["gen"]))
+
+# ---- display offset 0 (the residual LoRA already carries the expression): the bank adds nothing, the gate does not degrade
+zero_path = tmp / "emotion_adapter_off0.pt"
+pack_defaults_main(["--pack", str(pack_path), "--out", str(zero_path), "--offset", "0"])
+bank_z = TR.build_bank(make_args(emotion_pack=str(zero_path), default_offset=0.0, p_offset_gen=1.0), dev, logs.append, "final")
+check("pack offset 0: the bank's LoRA sequences are exactly the LoRA output (no second copy of the expression)",
+      all(torch.allclose(a, b) for a, b in zip(bank_z["seqs"][1]["m"], S[1]["m"]) if a.shape == b.shape))
+check("... and the bank records the runtime offset 0 but evaluates the renderer at the data's real expression (1.0)",
+      bank_z["default_offset"] == 0.0 and bank_z["eval_offset"] == TR.EVAL_OFFSET == 1.0)
+Mz, _PHz, idz = TR.make_eval_set(bank_z, 10, 0, n_per=8, win=16)
+dz = [float((Mz[idz["transfer"]["offset"][e]] - Mz[idz["pair_ref"]["offset"][e]]).abs().max()) for e in idz["transfer"]["offset"]]
+check("the gate's 'offset' set is NOT empty with a pack offset of 0 (talking + 1.0 x the peak expression)",
+      dz and min(dz) > 1e-3, f"min max|d|={min(dz) if dz else None}")
+old_bank = {k: v for k, v in bank_e.items() if k != "eval_offset"}        # a bank cached before eval_offset existed
+Mo, _PHo, ido = TR.make_eval_set(old_bank, 10, 0, n_per=8, win=16)
+Mn, _PHn, idn = TR.make_eval_set(bank_e, 10, 0, n_per=8, win=16)
+check("an early-stage bank cached before the change gives the SAME evaluation set (B1 stays valid)",
+      torch.equal(Mo, Mn) and ido == idn)
 print(f"\nALL {n_ok} MOTION-BANK CHECKS PASSED")

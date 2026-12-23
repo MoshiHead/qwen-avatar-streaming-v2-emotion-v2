@@ -15,7 +15,7 @@ COMMON_CFG = r'''
 SMOKE_TEST = False
 
 # ---- the avatar project (same folder as notebook 04: the code must contain the emotion files)
-PROJECT_URL    = "https://github.com/MoshiHead/qwen-avatar-streaming-v2-emotion-v1-line.git"
+PROJECT_URL    = "https://github.com/MoshiHead/qwen-avatar-streaming-v2-emotion-v2.git"
 PROJECT_BRANCH = ""                                         # "" = default branch
 PROJECT_DIR    = "/workspace/new-qwen-motion-adapter-ready" # shared with notebook 04
 
@@ -42,10 +42,16 @@ RETARGET   = "mean"           # dataset speaker -> this avatar's motion space: a
 N_AUG      = -1               # audio augmentation variants; -1 = the same as the base adapter
 VAL_PCT    = 4.0              # held-out clips (%)
 MAX_CLIPS  = 0                # 0 = all; e.g. 300 for a quick trial run
-DEFAULT_OFFSET = 1.0          # additive peak-offset strength = the pack's runtime default (used in training AND in the
-                              # renderer banks, so B1 / B2 see the motion the service will really produce)
+DEFAULT_OFFSET = 0.0          # RUNTIME display offset stored in the pack (05b) and used by B2's bank / the videos (05c).
+                              # MUST stay 0: the residual LoRA already outputs the data's WHOLE expression (05b v1:
+                              # 1.08-1.19x at cfg 1.5); the offset adds a second copy on top. 1.0 (the old default) gave
+                              # ~2.2x -> distorted happy / surprise / disgust, mouth held open, lip movement ~0.5x.
+RENDER_TEST_OFFSET = 1.0      # renderer CAPABILITY tests (05a stage test, B1 gate): talking + this x the data's peak
+                              # expression, i.e. the real expression size (not a runtime setting)
 DEFAULT_CFG    = 1.5          # emotion guidance stored in the pack (runtime default)
-MOTION_CLAMP   = 16.0         # runtime safety clamp on NORMALIZED motion stored in the pack (0 = off)
+MOTION_CLAMP   = 35.0         # runtime safety clamp on NORMALIZED motion stored in the pack (0 = off). 16 (old) clipped the
+                              # happy / surprise / disgust peaks (normalized 19-32) although their RAW motion is inside the
+                              # renderer-safe range (05b v1 diagnose: 22.9 vs limit 31.7) -> mouth dims pinned at the clamp
 '''
 
 # the smoke override each notebook applies after its own config

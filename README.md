@@ -183,7 +183,7 @@ motion at runtime as the last safety net (CUDA-graph safe; `none` is still exact
 The clamp bounds **normalized** motion, so it is *not* a stability verdict: when the raw motion is already
 inside the renderer-safe range a tight clamp only clips emotional peaks (the V1 pack's clamp of 8 cut
 happy/surprise/disgust by 30-55 %, which made the faces look weak). Section 9 therefore previews with
-`PREVIEW_CLAMP = 0` and the notebook default is `MOTION_CLAMP = 16`; an existing pack can be loosened without
+`PREVIEW_CLAMP = 0` and the notebook default is `MOTION_CLAMP = 35` (16 pinned the happy / surprise / disgust mouth dims); an existing pack can be loosened without
 retraining via `--clamp` / `--no-clamp` on `emotion_preview` and `diagnose_emotion`, `--emotion_clamp` on the
 service, or `reselect_emotion --apply --apply_clamp N` to bake a new value into the exported pack. `qwen_avatar.diagnose_emotion`
 traces adapter → guidance → renderer on the test voice (exit 2 = unstable pack; notebook 05b Section 9 refuses
@@ -201,6 +201,19 @@ change without retraining. Old behaviour: `--target full --select_by val_loss`.
 
 ### The four-stage pipeline (QWEN_EMOTION_V4): 05a → 05b → 05c
 
+**Display offset = 0 (do not stack the expression twice).** The residual LoRA target is `base + slow(m − base)`, i.e. the
+data's **whole** expression; at guidance 1.5 the LoRA alone reaches 1.1-1.2× the data's peak expression. The engine's
+display offset (`defaults.offset` × the peak data offset, added after the sampler) is therefore a *second* copy: the old
+default 1.0 showed ~2.2× (0.5: ~1.65×) — distorted happy / surprise / disgust, the mouth held in the pose and lip movement
+~0.4-0.7× (05b / 05c v1 reports). `DEFAULT_OFFSET = 0` (05b writes it into the pack, `reselect_emotion --apply_offset`),
+05c's tuned copy uses `PACK_OFFSET = 0`, `test_emotion` check 9e fails a pack whose runtime expression (LoRA + offset)
+exceeds 1.5× the data's, 9f fails a pack whose articulation amplitude drops below 0.7× the original adapter's, and the
+engine warns when an offset > 0 is used with a residual pack. Renderer **capability** tests (05a stage test, B1 / B2 gate
+"offset" set) still draw talking + 1.0 × the data's peak expression (`RENDER_TEST_OFFSET`, `EVAL_OFFSET`).
+**Stale B2:** 05c re-distils B2 when `renderer_emotion_final.pt` was built from different inputs (LoRA pack weights or
+defaults, bank options, blink composite, loss mask: `train_emotion_renderer --check_current`, exit 5); the old folder is
+kept as `renderer_final_stale_<time>`.
+
 The dataset contains **one avatar identity**; `weights/ref.jpeg` is that avatar and is the reference of the teacher
 and of both narrow renderers. The motion encoder of the full IMTRenderer stays **frozen** in every stage, so all
 motion latents, the expression offsets and the LoRA remain valid whatever the renderer stages do.
@@ -215,8 +228,8 @@ motion latents, the expression offsets and the LoRA remain valid whatever the re
 **Motion bank of B1 / B2** (raw avatar motion, 25 fps): real retargeted emotion clips (natural onsets / offsets; random
 strength 0.6-1.3 around the avatar's neutral mean) · the original adapter's talking motion (keeps neutral quality) ·
 smoothstep crossfades neutral ↔ emotion of 0.3-1.5 s · only a small share of synthetic eased peak offsets · (B2)
-the real LoRA output for all five emotions at guidance 1-3 through the exact runtime path (guidance → clamp → motion
-gain → denorm → eased display offset), verified equal to the real service sampler by `tools/dev/test_renderer_bank_cpu.py`.
+the real LoRA output for all five emotions at guidance 1-2 through the exact runtime path (guidance → clamp → motion
+gain → denorm; display offset 0), verified equal to the real service sampler by `tools/dev/test_renderer_bank_cpu.py`.
 
 **Motion representation / identity.** The narrow renderer takes **raw** avatar motion (`DistilledRenderer.forward`
 normalises internally with its own `motion_mean / motion_std`). Both distillations copy `motion_mean / motion_std /

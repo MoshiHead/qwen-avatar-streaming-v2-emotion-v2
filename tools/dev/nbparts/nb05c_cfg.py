@@ -11,7 +11,9 @@ B2_BATCH      = 6             # consecutive FRAME PAIRS per step (+ 1 identity a
 B2_LR         = 5e-5          # lower than B1: B2 refines the B1 renderer (neutral quality / identity must not drift)
 B2_EVAL_EVERY = 1000
 B2_GEN_CLIPS  = 600           # clips run through the trained LoRA (all 5 emotions, guidance 1-3) + the original adapter
-B2_GEN_CFGS   = "1.0,1.5,2.0,3.0"   # guidance values of the LoRA output in the bank (the service allows 0-6)
+B2_GEN_CFGS   = "1.0,1.5,2.0"   # guidance values of the LoRA output in the bank. The LoRA gives ~0.75x / 1.15x / 1.5x the
+                              # data's expression at 1 / 1.5 / 2; cfg 3 (~2.3x) only taught the renderer distorted teacher
+                              # frames and widened the range guard. Higher runtime guidance is clipped by the guard.
 B2_TRANS      = 600           # neutral <-> emotion crossfade sequences
 B2_LOSS_TEMPORAL = 5.0        # temporal-pair loss weight
 BLINK_MODE    = "delta"       # teacher blink composite. "replace" (what B1 / the earlier B2 used) overwrites the eye ellipses
@@ -20,9 +22,10 @@ BLINK_MODE    = "delta"       # teacher blink composite. "replace" (what B1 / th
                               # eyelid motion of the blink. "auto" = inherit B1's mode (= replace).
 VIDEO_SECONDS = 10.0          # length of the comparison videos
 VIDEO_CFG     = None          # None = the pack's default guidance (what the service uses); or e.g. 2.0
-PACK_OFFSET   = 0.5           # display offset written into a TUNED COPY of the pack (None = use the 05b pack as it is, 1.0).
-                              # Measured on the 05b grids: 1.0 holds the mouth open and damps the lip movement (surprise
-                              # 0.43x, disgust 0.78x), +71 % duplicated edges on happy. B2's bank, the comparison videos
+PACK_OFFSET   = 0.0           # display offset written into a TUNED COPY of the pack (None = use the 05b pack as it is).
+                              # MUST be 0: the residual LoRA already outputs the data's whole expression; any offset stacks a
+                              # second copy (1.0 -> ~2.2x, 0.5 -> ~1.65x): mouth held open, lip movement ~0.4-0.7x on
+                              # happy / surprise / disgust (05b v1 / 05c v1 test reports). B2's bank, the comparison videos
                               # and notebook 04 all read this one value from the pack: the LoRA weights are not changed.
 PACK_CLAMP    = 35.0          # motion clamp of the tuned copy (None = keep 16). 05b's diagnose: raw motion is far inside
                               # the renderer-safe range (22.8 vs 31.8) while the clamp of 16 flattens happy / surprise /
@@ -51,8 +54,8 @@ Third of three notebooks (05a → 05b → **05c**). Distils the **final** narrow
 *real output of the trained LoRA*, then proves it on videos.
 
 **B2 motion bank.** Real retargeted emotion clips (natural onsets / offsets, strength 0.6-1.3) · the **real LoRA
-output** for all five emotions at guidance 1-3, built through the exact runtime path (guidance → clamp → motion gain →
-denorm → eased display offset) · the original adapter's talking motion (keeps neutral quality and identity) · smoothstep
+output** for all five emotions at guidance 1-2, built through the exact runtime path (guidance → clamp → motion gain →
+denorm; the display offset is 0) · the original adapter's talking motion (keeps neutral quality and identity) · smoothstep
 crossfades neutral ↔ emotion (0.3-1.5 s) · ≤ ~10 % synthetic offsets. Start = the B1 renderer; `motion_mean / motion_std /
 base_frame` stay frozen at `renderer_narrow.pt`'s values (the script refuses to continue otherwise). A **range guard**
 (raw motion range of the bank, stored in the renderer and applied by the engine) keeps the renderer from ever seeing a

@@ -110,7 +110,7 @@ STAGES = {
         SHOW="STAGE_A_TEST_SHOW", STAGE="05a",
         INPUTS='[FT_CKPT, ADAPTER, PROJECT / "weights" / "renderer.ckpt"]',
         CMD="                f'--blink \"$W/blink_motion.pt\" --narrow \"$W/renderer_narrow.pt\" --orig \"$W/renderer.ckpt\" '\n"
-            "                f'--ft {shlex.quote(str(FT_CKPT))} --emotion_data {shlex.quote(str(DATA))} --offset {DEFAULT_OFFSET} '",
+            "                f'--ft {shlex.quote(str(FT_CKPT))} --emotion_data {shlex.quote(str(DATA))} --offset {RENDER_TEST_OFFSET} '",
         EXTRAARGS=""),
     "05b": dict(
         HEADER="Section 9b · Test videos + quality analysis: original adapter vs the trained emotion adapter, all six emotions",

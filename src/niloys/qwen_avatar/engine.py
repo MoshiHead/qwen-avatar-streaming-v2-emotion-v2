@@ -81,7 +81,15 @@ class AudioMotionEngine:
                         "offset": float(d.get("offset", 0.0)),
                         "clamp": stored_clamp if emotion_clamp is None else max(0.0, float(emotion_clamp))}
             self.emo_offsets = EMO.offset_table(model).to(self.device)            # [7,32] raw avatar units
-            self.emo_eval = {k: v for k, v in (epack.get("eval") or {}).items() if not isinstance(v, dict)}
+            _eff_off = float(emotion_offset) if emotion_offset is not None else self.emo["offset"]
+            if _eff_off > 0 and (epack.get("args") or {}).get("target", "residual") == "residual":
+                # the residual LoRA already produces the data's whole expression; the display offset adds a second
+                # copy on top (pack default 1.0 -> ~2x: distorted happy / surprise / disgust, mouth held open)
+                print(f"[qwen_avatar] WARNING: display offset {_eff_off:g} on a residual-target emotion pack "
+                      f"stacks a second copy of the expression on the LoRA's own (~{1 + _eff_off:.1f}x). Use offset 0 "
+                      f"(AVATAR_EMOTION_OFFSET=0, or re-export the pack with qwen_avatar.pack_defaults --offset 0).",
+                      flush=True)
+            self.emo_eval ={k: v for k, v in (epack.get("eval") or {}).items() if not isinstance(v, dict)}
             self.emo_step = epack.get("step")
             self._off_cur = torch.zeros(32, device=self.device)
             self.set_emotion(emotion if emotion not in (None, "") else self.emo["emotion"],

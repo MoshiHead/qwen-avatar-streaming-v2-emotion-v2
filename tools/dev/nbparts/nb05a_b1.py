@@ -32,7 +32,7 @@ else:
               f'--blink_mode {BLINK_MODE} --require_gate {shlex.quote(str(TEACHER_GATE))} --out {shlex.quote(str(B1))} '
               f'--steps {B1_STEPS} --warmup {B1_WARMUP} --batch {B1_BATCH} --lr {B1_LR} --eval_every {B1_EVAL_EVERY} '
               f'--gen_clips {B1_GEN_CLIPS} --n_trans {B1_TRANS} --loss_temporal {B1_LOSS_TEMPORAL} '
-              f'--default_offset {DEFAULT_OFFSET} --device cuda' + (" --no_gate_exit" if SMOKE_TEST else ""))
+              f'--default_offset {RENDER_TEST_OFFSET} --device cuda' + (" --no_gate_exit" if SMOKE_TEST else ""))
 '''
 
 B1_WAIT = r'''

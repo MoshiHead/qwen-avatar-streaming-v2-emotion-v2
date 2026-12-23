@@ -105,7 +105,7 @@ good("command-line flags used in the notebooks exist in the scripts' argparse")
 # ---- 4. configuration consistency
 def common_cfg(n):
     c = next(s for s in code_cells(n) if "USER CONFIGURATION" in s)
-    return c.split("MOTION_CLAMP   = 16.0")[0].strip()
+    return re.split(r"^MOTION_CLAMP\s*=", c, maxsplit=1, flags=re.M)[0].strip()
 
 
 verdict("the shared configuration block is identical in 05a / 05b / 05c", len({common_cfg(n) for n in NAMES}) == 1)
@@ -160,7 +160,7 @@ def stage_test_checks():
          "--pack {shlex.quote(str(PACK))} --renderer {shlex.quote(str(EARLY))}" in sb
          and "--prev {shlex.quote(str(EARLY))} --final {shlex.quote(str(FINAL))}" in sc),
         ("05a stage test: original renderer.ckpt vs the stage A fine-tune, same offsets as the notebook",
-         '--orig "$W/renderer.ckpt"' in sa and "--ft {shlex.quote(str(FT_CKPT))}" in sa and "--offset {DEFAULT_OFFSET}" in sa),
+         '--orig "$W/renderer.ckpt"' in sa and "--ft {shlex.quote(str(FT_CKPT))}" in sa and "--offset {RENDER_TEST_OFFSET}" in sa),
     ]
     return out
 
@@ -193,6 +193,18 @@ checks = [
      "--no_gate_exit" in sa and "--no_gate_exit" in sc and "if SMOKE_TEST" in sa and "if SMOKE_TEST" in sc),
     ("the same video renderer path is exported and streamed (renderer_emotion_final.pt)",
      "EMOTION_RENDERER_PATH" in sc and "renderer_emotion_final.pt" in sc),
+    # ---- the display offset must not double-count the expression the residual LoRA already produces (05b / 05c v1:
+    #      pack offset 1.0 -> ~2.2x, tuned 0.5 -> ~1.65x: distorted happy / surprise / disgust, damped lip-sync)
+    ("DEFAULT_OFFSET = 0 in 05a / 05b / 05c (runtime display offset; the LoRA carries the expression)",
+     all(re.search(r"^DEFAULT_OFFSET\s*=\s*0(\.0)?\b", s, re.M) for s in (sa, sb, sc))),
+    ("renderer capability tests (05a stage test, B1 gate) use RENDER_TEST_OFFSET = 1.0, not the runtime offset",
+     re.search(r"^RENDER_TEST_OFFSET\s*=\s*1(\.0)?\b", sa, re.M) and "--default_offset {RENDER_TEST_OFFSET}" in sa
+     and "--default_offset {DEFAULT_OFFSET}" not in sa),
+    ("05b writes the display offset into the exported pack (reselect --apply_offset {DEFAULT_OFFSET:g})",
+     "--apply_offset {DEFAULT_OFFSET:g}" in sb),
+    ("05c's tuned pack copy uses display offset 0 (PACK_OFFSET)", bool(re.search(r"^PACK_OFFSET\s*=\s*0(\.0)?\b", sc, re.M))),
+    ("05c re-distils B2 when its renderer was built from other inputs (--check_current, not only file existence)",
+     "--check_current" in sc and "renderer_final_stale_" in sc),
     # ---- automatic stage tests: test videos + quality analysis + test_analysis.md (05a / 05b / 05c)
     *stage_test_checks(),
 ]

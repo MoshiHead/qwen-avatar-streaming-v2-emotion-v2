@@ -214,8 +214,9 @@ def main() -> int:
         if weak:
             print(f"  RENDERER: the motion is in range but the rendered face barely moves for {weak}. The "
                   f"emotion adapter is therefore NOT the bottleneck -- the renderer is. Re-distil it on "
-                  f"emotional motion (notebooks 05a / 05c); meanwhile --offset 1 (or AVATAR_EMOTION_OFFSET=1) makes "
-                  f"the same expression visible with the current renderer.")
+                  f"emotional motion (notebooks 05a / 05c), or raise the guidance. Do NOT add a display offset "
+                  f"(--offset / AVATAR_EMOTION_OFFSET): the residual LoRA already contains the data's expression, "
+                  f"an offset stacks a second copy on top (distorted faces, mouth held open, damped lip-sync).")
 
     print("\n[diagnose] summary")
     if not base_ok:
