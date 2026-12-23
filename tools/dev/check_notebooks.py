@@ -205,6 +205,8 @@ checks = [
     ("05c's tuned pack copy uses display offset 0 (PACK_OFFSET)", bool(re.search(r"^PACK_OFFSET\s*=\s*0(\.0)?\b", sc, re.M))),
     ("05c re-distils B2 when its renderer was built from other inputs (--check_current, not only file existence)",
      "--check_current" in sc and "renderer_final_stale_" in sc),
+    ("05b fetches weights/ref.jpeg + blink_motion.pt itself (a fresh pod skipped the 05b stage test without them)",
+     "prepare_emotion.sh --landmarks" in sb and 'for f in ("ref.jpeg", "blink_motion.pt")' in sb),
     # ---- automatic stage tests: test videos + quality analysis + test_analysis.md (05a / 05b / 05c)
     *stage_test_checks(),
 ]

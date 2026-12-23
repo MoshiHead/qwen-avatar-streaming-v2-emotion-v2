@@ -13,7 +13,7 @@ NEED_B = ["src/niloys/qwen_avatar/stage_test_videos.py", "src/niloys/qwen_avatar
           "src/niloys/qwen_avatar/lipsync_metrics.py", "src/niloys/qwen_avatar/renderer_gate.py",
           "src/niloys/qwen_avatar/emotion_data.py", "src/niloys/qwen_avatar/train_emotion_renderer.py",
           "src/niloys/qwen_avatar/dataset.py", "src/niloys/qwen_avatar/features.py"]
-NEED_B += ["scripts/env.sh", "scripts/setup_env.sh", "scripts/prepare_student.sh",
+NEED_B += ["scripts/env.sh", "scripts/setup_env.sh", "scripts/prepare_student.sh", "scripts/prepare_emotion.sh",
           "src/niloys/qwen_avatar/emotion.py", "src/niloys/qwen_avatar/train_emotion.py",
           "src/niloys/qwen_avatar/emotion_preview.py", "src/niloys/qwen_avatar/test_emotion.py",
           "src/niloys/qwen_avatar/diagnose_emotion.py", "src/niloys/qwen_avatar/reselect_emotion.py",
@@ -63,11 +63,25 @@ def repl(cell):
     return kind, src
 
 
+# The 05b stage test (test videos) needs weights/ref.jpeg (face box for the 68-point lip-sync landmarks) and blink_motion.pt.
+# 05b v2 ran on a fresh pod (project re-cloned, weights/ is not in git): only prepare_student.sh ran, so ref.jpeg was
+# missing and the whole stage test was SKIPPED (no videos, no face-energy / lip-sync numbers). Same block as 05c.
+ASSETS_B = r'''for f in ("ref.jpeg", "blink_motion.pt"):
+    if not (PROJECT / "weights" / f).exists():
+        psh("bash scripts/prepare_emotion.sh --landmarks", quiet=True)
+        break
+for f in ("ref.jpeg", "blink_motion.pt"):
+    if not (PROJECT / "weights" / f).exists():
+        fail(f"weights/{f} missing after scripts/prepare_emotion.sh (the automatic test videos need it)")
+ok("weights/ref.jpeg (THE avatar) + blink_motion.pt present (automatic test videos / lip-sync landmarks)")
+'''
+
+
 def build():
     cells = [("markdown", INTRO_B), ("markdown", "## 0 · Configuration"), ("code", CFG_B),
              ("code", COMMON_HELPERS), ("code", GATE_CELL), ("code", GPU_CELL),
              ("code", PROJECT_CELL.replace("NEED_FILES", repr(NEED_B))), ("code", ENV_CELL),
-             ("code", WEIGHTS_CELL.replace("EXTRA_ASSETS\n", "")), ("code", LOCATE)]
+             ("code", WEIGHTS_CELL.replace("EXTRA_ASSETS\n", ASSETS_B)), ("code", LOCATE)]
     cells += [L5[13], repl(L5[14]), L5[15], L5[16]]                      # train / monitor / wait
     cells += [L5[17], repl(L5[18]),                                           # evaluate (stability gate verdict is deferred)
               ("markdown", TEST_MD_B), ("code", build_cell("05b")), ("code", GATE_VERDICT),   # automatic test videos + analysis
