@@ -230,6 +230,19 @@ each emotion's data displacement that was removed; the pack stores it (`articula
 (landmark opening level vs the same model's neutral video, |shift| > 0.75 std). The run folder is new (`RUN_NAME =
 "emotion_v4"`); 05b refuses to resume a run without the V4 log line, and 05c's `--check_current` re-distils B2 for the new pack.
 
+**Rendered lip aperture (QWEN_EMOTION_V5).** emotion_v4 fixed surprise and angry (closures back, landmark lip corr 0.51 /
+0.43 vs 0.48) but not happy / disgust / sad: happy and disgust never closed (inner-lip p05 0.033 / 0.029, original 0.000;
+stage-test MOUTH_HELD), sad's lips were pressed (lip corr 0.12, LIP_REG high), while 9g passed (0.26 / 0.11 / 0.02). Those
+emotions part or press the lips through motion directions speech never uses (smile with parted lips, upper-lip raise,
+pressed lips), so the speech articulation subspace cannot contain them; lower guidance alone does not fix it either (cfg 1.0:
+closed-lip frames happy 14 %, surprise 15 %, disgust 6 % vs neutral 42 %). V5 measures what the viewer sees: before training
+~3000 frames (base free run, dataset motion, V3 targets) are drawn by the gated B1 renderer, the 68-point inner-lip gap is
+regressed on the normalized motion (held-out R² logged, `--aperture_min_r2`), and that direction joins the projection
+(`train_emotion --aperture_renderer`, 05b `APERTURE = True`). Log line `lip aperture (QWEN_EMOTION_V5)` lists the predicted
+lip-gap shift per emotion for the V3 / V4 / V5 targets. New check `test_emotion` 9h (predicted rendered lip-gap shift ≤ 0.5 ×
+the base's std); 05b's **mouth gate** (Section 9c) blocks the export on any stage-test `MOUTH_HELD` (≥ medium) or high
+`LIP_REG`. Run folder `RUN_NAME = "emotion_v5"`.
+
 The dataset contains **one avatar identity**; `weights/ref.jpeg` is that avatar and is the reference of the teacher
 and of both narrow renderers. The motion encoder of the full IMTRenderer stays **frozen** in every stage, so all
 motion latents, the expression offsets and the LoRA remain valid whatever the renderer stages do.

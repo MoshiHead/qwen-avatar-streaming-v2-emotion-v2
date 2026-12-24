@@ -328,6 +328,127 @@ def expression_share(base, clips, args, pad, device, win: int, bias, U, per_emot
     return out
 
 
+# ---------------------------------------------------------------- rendered lip aperture (QWEN_EMOTION_V5)
+#
+# 05b emotion_v4 evidence (landmarks of the stage-test videos, B1 renderer): the V4 projection fixed surprise and angry
+# (closures back, lip corr 0.51 / 0.43 vs 0.48) but NOT happy / disgust / sad: happy and disgust never close (inner-lip
+# opening p05 0.033 / 0.029, original 0.000), sad's mouth is pressed (lip corr 0.12, mouth opens less while speaking than
+# in pauses). Their motion-space articulation shift was small (9g 0.26 / 0.11 / 0.02): the lip GAP is changed by latent
+# directions the base never uses for speech (smile with parted lips, upper-lip raise, lips pressed), so they are not in the
+# articulation subspace. The rendered aperture is what the viewer sees, so it is measured directly: frames of the base
+# free run, of the dataset's emotional motion and of the V3 targets are drawn by the gated renderer, the 68-point inner-lip
+# gap is regressed on the normalized motion (aperture ~ c + w.z, open frames), and the emotion displacement is also
+# projected out of w. The emotion then moves brows / eyes / cheeks / corners but cannot open or press the lips.
+
+def orth_basis(*cols):
+    """Orthonormal basis [32,k] of the given column vectors / matrices (QR, rank-revealing by |R_ii|)."""
+    M = torch.cat([c.reshape(32, -1).float() for c in cols if c is not None], 1)
+    Q, R = torch.linalg.qr(M.double())
+    keep = R.diagonal().abs() > 1e-6 * R.diagonal().abs().max().clamp_min(1e-12)
+    return Q[:, keep].float()
+
+
+def fit_aperture(Z, a, open_min: float = 0.01, ridge: float = 1e-2, seed: int = 0) -> dict:
+    """Z [N,32] normalized motion frames, a [N] rendered inner-lip gap (inter-ocular units).
+    Linear fit on OPEN frames (a closed mouth is censored at 0): a ~ c + w.z. -> {w [32], c, r2 (held-out 20 %),
+    n_open, a_std}."""
+    Z, a = torch.as_tensor(Z).double(), torch.as_tensor(a).double()
+    sel = torch.isfinite(a) & (a > open_min)
+    Zs, as_ = Z[sel], a[sel]
+    n = int(Zs.shape[0])
+    if n < 64:
+        return {"error": f"only {n} open frames"}
+    g = torch.Generator().manual_seed(seed)
+    perm = torch.randperm(n, generator=g)
+    tr, te = perm[: int(0.8 * n)], perm[int(0.8 * n):]
+    mz, ma = Zs[tr].mean(0), as_[tr].mean()
+    X = Zs[tr] - mz
+    lam = ridge * float(X.pow(2).sum(0).mean())
+    w = torch.linalg.solve(X.T @ X + lam * torch.eye(32, dtype=X.dtype), X.T @ (as_[tr] - ma))
+    pred = (Zs[te] - mz) @ w + ma
+    r2 = 1.0 - float((pred - as_[te]).pow(2).sum() / (as_[te] - as_[te].mean()).pow(2).sum().clamp_min(1e-12))
+    return {"w": w.float(), "c": float(ma - mz @ w), "r2": r2, "n_open": n,
+            "a_std": float(a[torch.isfinite(a)].std())}
+
+
+@torch.no_grad()
+def measure_aperture(renderer_path, frames_raw, device, chunk: int = 32, log=None):
+    """frames_raw [N,32] RAW motion -> rendered inner-lip gap [N] (inter-ocular units, nan = unreliable landmarks)."""
+    from qwen_avatar import face_metrics as FM
+    from qwen_avatar.emotion_preview import load_renderer, render_motion
+    D, _ = load_renderer(renderer_path, device)
+    ex = FM.LandmarkExtractor(device=device)
+    out, scale = [], None
+    for i in range(0, frames_raw.shape[0], 256):
+        img = render_motion(D, frames_raw[i:i + 256], start=0, chunk=chunk)          # [n,3,512,512] 0..1
+        u8 = (img.clamp(0, 1) * 255).round().byte().permute(0, 2, 3, 1).numpy()
+        if ex.box is None:
+            ex.detect_box(u8[0])
+        lms, conf, _ = ex.frames(u8)
+        if scale is None:
+            scale = FM.face_scale(lms)                                                # ONE normaliser for all frames
+        op = FM.mouth_opening(lms, scale)
+        op[conf < 0.6] = np.nan
+        out.append(op)
+        if log and i == 0:
+            log(f"aperture: rendering {frames_raw.shape[0]} frames with {Path(renderer_path).name} + 68-point landmarks")
+    del D
+    if torch.cuda.is_available():
+        torch.cuda.empty_cache()
+    return torch.as_tensor(np.concatenate(out), dtype=torch.float32)
+
+
+@torch.no_grad()
+def compute_aperture(base, clips, args, pad, device, win: int, bias, U, log=None, per_emotion: int = 6,
+                     n_neutral: int = 12, max_frames: int = 3000, seed: int = 0) -> tuple:
+    """-> (w [32] normalized-motion aperture direction | None, info). Frames: the base free run on neutral clips (speech
+    articulation), the dataset's motion of every emotion and the V3 targets base + slow(m - base) - bias (the held mouth
+    poses the V4 target still contained)."""
+    pad_t = torch.as_tensor(pad, device=device, dtype=torch.float32)
+    rng = np.random.default_rng(seed)
+    Z, tag, disp = [], [], {}
+    for e in range(NUM_EMOTIONS):
+        cs = [c for c in clips if c.emotion == e][: (n_neutral if e == 0 else per_emotion)]
+        dsum, dcnt = torch.zeros(64, device=device), 0.0
+        for c in cs:
+            b_out, y_n, msk, _ = _clip_free_run(base, c, args, pad_t, device)
+            d = slow_component(y_n - b_out, msk[None], win) - bias.view(1, 1, 2, 32)
+            parts = [b_out] if e == 0 else [y_n, b_out + d]
+            for p in parts:
+                Z.append(p[0][msk].reshape(-1, 32).cpu())
+                tag += [e] * Z[-1].shape[0]
+            if e > 0:
+                dsum += d[0][msk].reshape(-1, 64).sum(0)
+                dcnt += float(msk.sum())
+        if e > 0 and dcnt > 0:
+            disp[e] = (dsum / dcnt).view(2, 32).mean(0).cpu()                       # mean V3 displacement per frame
+    Z = torch.cat(Z)
+    tag = np.asarray(tag)
+    if Z.shape[0] > max_frames:
+        idx = np.sort(rng.choice(Z.shape[0], max_frames, replace=False))
+        Z, tag = Z[idx], tag[idx]
+    std, mean = base.motion_std.cpu(), base.motion_mean.cpu()
+    a = measure_aperture(args.aperture_renderer, Z * std + mean, device, log=log)
+    fit = fit_aperture(Z, a)
+    if "error" in fit:
+        return None, fit
+    w = fit["w"]
+    base_a = a[torch.as_tensor(tag == 0)]
+    a_sd = float(base_a[torch.isfinite(base_a)].std().clamp_min(1e-6))
+    P = orth_basis(U, w) if U is not None else orth_basis(w)
+    shift = {}
+    for e, d in disp.items():
+        shift[EMOTION_NAMES[e]] = {"v3": round(float(d @ w) / a_sd, 2),
+                                   "v4": round(float(project_out(d, U, 0.0) @ w) / a_sd, 2),
+                                   "v5": round(float(project_out(d, P, 0.0) @ w) / a_sd, 2)}
+    per_tag = {EMOTION_NAMES[e]: round(float(np.nanmean(a[torch.as_tensor(tag == e)].numpy())), 4)
+               for e in range(NUM_EMOTIONS) if (tag == e).any()}
+    info = {"r2": round(fit["r2"], 3), "n_frames": int(Z.shape[0]), "n_open": fit["n_open"],
+            "base_aperture_std": round(a_sd, 4), "mean_aperture": per_tag,
+            "shift_x_base_std": shift, "w": w.tolist(), "renderer": str(args.aperture_renderer)}
+    return w, info
+
+
 def residual_target(b_out, y_n, m, ids, data_w, swap_w, r: dict):
     """The open-loop residual target [B,T,2,32] (see EmotionLoss._forward_residual)."""
     delta = slow_component(y_n - b_out, m, r["win"]) - r["bias"].view(1, 1, 2, 32)
@@ -766,6 +887,12 @@ def main():
     ap.add_argument("--artic_max_rank", type=int, default=3, help="at most this many articulation directions")
     ap.add_argument("--artic_keep", type=float, default=0.0,
                     help="share of the emotion displacement INSIDE the articulation subspace that is kept (0 = none)")
+    ap.add_argument("--aperture_renderer", default="",
+                    help="QWEN_EMOTION_V5: a gated renderer (05a B1 renderer_early.pt). Frames are rendered, the inner-lip gap "
+                         "is measured with 68-point landmarks and its motion direction is projected out of the emotion "
+                         "too (no parted / pressed lips held by an emotion). '' = off (V4)")
+    ap.add_argument("--aperture_min_r2", type=float, default=0.3,
+                    help="refuse to train when the lip-gap fit explains less than this (held-out R2)")
     ap.add_argument("--artic_hp", type=int, default=5,
                     help="high-pass window in frames (25 fps) that isolates the syllable-rate articulation")
     ap.add_argument("--ss_cfg_p", type=float, default=0.5,
@@ -926,7 +1053,35 @@ def main():
                 raise SystemExit(f"[train_emotion] articulation subspace failed: {artic_info}")
             artic_info["share"] = expression_share(base, train_clips, args, pad, device, args.slow_win,
                                                    voice_bias, artic_U)
+            artic_U = artic_U.cpu()
+            if args.aperture_renderer:
+                # V5: the RENDERED lip gap direction joins the projection (see compute_aperture)
+                w_ap = None
+                if D.main:
+                    w_ap, ap_info = compute_aperture(base, train_clips, args, pad, device, args.slow_win, voice_bias,
+                                                     artic_U, log=log)
+                    if w_ap is None:
+                        raise SystemExit(f"[train_emotion] aperture fit failed: {ap_info}")
+                    if ap_info["r2"] < args.aperture_min_r2:
+                        raise SystemExit(f"[train_emotion] the rendered lip gap is not predictable from the motion "
+                                         f"(held-out R2 {ap_info['r2']:.2f} < {args.aperture_min_r2}): {ap_info}")
+                    artic_info["aperture"] = ap_info
+                if D.world > 1:
+                    import torch.distributed as tdist
+                    buf = (w_ap if w_ap is not None else torch.zeros(32)).to(device)
+                    tdist.broadcast(buf, 0)
+                    w_ap = buf.cpu()
+                artic_U = orth_basis(artic_U, w_ap)
+                if D.main:
+                    log(f"lip aperture (QWEN_EMOTION_V5): rendered inner-lip gap ~ w.motion, held-out R2 "
+                        f"{ap_info['r2']:.2f} on {ap_info['n_open']} open frames; mean gap per source "
+                        f"{json.dumps(ap_info['mean_aperture'])}; emotion gap shift x the base's std (V3 target / V4 / "
+                        f"V5 = now): {json.dumps(ap_info['shift_x_base_std'])}; projection rank {artic_U.shape[1]}")
+            else:
+                log("lip aperture OFF (no --aperture_renderer): only the motion-space articulation is projected out "
+                    "(QWEN_EMOTION_V4; happy / disgust keep parted lips, sad pressed lips)")
             loss_mod.residual.update(artic=artic_U.to(device), artic_keep=float(args.artic_keep))
+            artic_info["rank"] = int(artic_U.shape[1])
             artic_info["basis"] = artic_U.cpu().tolist()
             # the probe direction = the data peak without its articulation part (normalized space, back to raw)
             _std = base.motion_std.cpu()

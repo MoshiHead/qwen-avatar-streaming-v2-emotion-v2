@@ -72,6 +72,7 @@ def runtime_expression_size(disp: dict, peak, offset: float) -> dict:
     return out
 
 
+APERTURE_SHIFT_MAX = 0.5    # 9h: emotion shift of the predicted rendered lip gap, x the base's std
 ARTIC_SHIFT_MAX = 0.5       # 9g: emotion shift along the articulation subspace, x the original adapter's spread
 
 
@@ -440,6 +441,24 @@ def main():
                   f"> {ARTIC_SHIFT_MAX:g} = mouth held open/closed, the base closures are lost): {json.dumps(sh)}")
             check(f"9g mouth closures preserved: articulation shift <= {ARTIC_SHIFT_MAX:g}x the original's spread (every emotion)",
                   max(sh.values()) <= ARTIC_SHIFT_MAX, f"max {max(sh.values()):.2f} ({max(sh, key=sh.get)})")
+        # 9h the RENDERED lip gap (QWEN_EMOTION_V5): the pack's measured aperture direction w (renderer + landmarks at
+        # training time). 05b emotion_v4 passed 9g while happy / disgust kept parted lips and sad pressed them: those
+        # emotions open / press the lips through directions speech never uses.
+        apw = ((ep.get("articulation") or {}).get("aperture") or {})
+        if "null" in held and len(held) > 1 and apw.get("w"):
+            w_ = torch.as_tensor(apw["w"]).float()
+            sd_ = float(apw.get("base_aperture_std") or 0.0) or float((held["null"] @ w_).std())
+            m0_ = held["null"].float().mean(0)
+            gs = {EMOTION_NAMES[e]: round(float((v.float().mean(0) - m0_) @ w_) / max(sd_, 1e-6), 3)
+                  for e, v in held.items() if e != "null"}
+            print(f"  [info] predicted rendered lip-gap shift per emotion at cfg {dcfg:g} (x the base's gap std; > 0 parted, "
+                  f"< 0 pressed): {json.dumps(gs)}")
+            check(f"9h rendered lip gap unchanged by the emotion: |shift| <= {APERTURE_SHIFT_MAX:g}x the base's std",
+                  max(abs(v) for v in gs.values()) <= APERTURE_SHIFT_MAX,
+                  f"max {max(gs.values(), key=abs):+.2f} ({max(gs, key=lambda k: abs(gs[k]))})")
+        elif "null" in held:
+            print("  [info] 9h skipped: the pack has no measured lip-aperture direction (trained without "
+                  "--aperture_renderer, QWEN_EMOTION_V4 or older)")
         # 9d TRUE stability: free-run WITHOUT the clamp. The clamp is a runtime safety net, not a
         # crutch -- a pack that only stays in range because of it is exaggerated / pinned and must
         # not be exported. (The open-loop design in QWEN_EMOTION_V3 is what makes this pass.)
@@ -532,6 +551,28 @@ def main():
               > select_score({**ev_good, "ood_probe_cos": 0.8, "ood_lipsync": 1.0}, "stable_score"))
         check("10g val_loss mode keeps the old behaviour",
               select_score({"val_loss": 0.5}, "val_loss") > select_score({"val_loss": 0.9}, "val_loss"))
+        # 10o/10p V5 rendered lip aperture: a synthetic 'renderer' whose lip gap = relu(jaw + upper-lip raise (dim 12));
+        # the base talks with the jaw only, disgust raises the upper lip (NOT an articulation direction) -> V4 keeps
+        # the parted lips, the aperture fit finds dim 12 and V5 removes it while keeping the brow
+        from qwen_avatar import train_emotion as TE
+        g10 = torch.Generator().manual_seed(1)
+        Zs = torch.randn(3000, 32, generator=g10)
+        w_true = torch.zeros(32)
+        w_true[0], w_true[1], w_true[12] = 0.02, 0.01, 0.03
+        ap = torch.relu(Zs @ w_true + 0.02) + 0.002 * torch.randn(3000, generator=g10)
+        fit = TE.fit_aperture(Zs, ap)
+        cosw = float(torch.nn.functional.cosine_similarity(fit["w"], w_true, dim=0))
+        check("10o aperture fit recovers the lip-gap direction from censored (closed = 0) frames",
+              cosw > 0.95 and fit["r2"] > 0.8, f"cos {cosw:.3f} R2 {fit['r2']:.2f} open {fit['n_open']}")
+        P10 = TE.orth_basis(U10, fit["w"])
+        dg = torch.zeros(32)
+        dg[12], dg[9] = 1.0, 1.0                                    # disgust: upper-lip raise + brow
+        v4d, v5d = project_out(dg, U10), project_out(dg, P10)
+        check("10p V5 projection removes the held upper-lip raise (lip gap unchanged) and keeps the brow; V4 does not",
+              abs(float(v4d @ w_true)) > 0.025 and abs(float(v5d @ w_true)) < 0.004 and float(v5d[9]) > 0.9
+              and P10.shape[1] == U10.shape[1] + 1,
+              f"gap shift V4 {float(v4d @ w_true):.3f} V5 {float(v5d @ w_true):.4f} brow {float(v5d[9]):.2f} "
+              f"rank {P10.shape[1]}")
         # 10n the residual TARGET of a label row whose data holds the jaw open (+ a brow raise) on top of the base:
         # V3 copies the held opening, V4 keeps only the brow; swap rows (offset_mean) are projected too
         from qwen_avatar.train_emotion import residual_target

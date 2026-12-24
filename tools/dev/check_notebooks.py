@@ -213,8 +213,13 @@ checks = [
      and "--artic_max_rank {ARTIC_MAX_RANK}" in sb and "--artic_keep {ARTIC_KEEP}" in sb and "--artic_hp {ARTIC_HP}" in sb),
     ("05b refuses to resume / reuse a run trained without the articulation projection",
      "articulation subspace (QWEN_EMOTION_V4)" in sb),
-    ("the LoRA run is a NEW folder (RUN_NAME emotion_v4), not the emotion_v1 run whose packs hold the mouth open",
-     all(re.search(r'^RUN_NAME\s*=\s*"emotion_v4"', s, re.M) for s in (sa, sb, sc))),
+    ("the LoRA run is a NEW folder (RUN_NAME emotion_v5), not emotion_v1 / v4 (lips held open / pressed)",
+     all(re.search(r'^RUN_NAME\s*=\s*"emotion_v5"', s, re.M) for s in (sa, sb, sc))),
+    ("05b measures the RENDERED lip gap with the B1 renderer (APERTURE -> --aperture_renderer EARLY) and refuses a non-V5 run",
+     bool(re.search(r"^APERTURE\s*=\s*True", sb, re.M)) and "--aperture_renderer {shlex.quote(str(EARLY))}" in sb
+     and "lip aperture (QWEN_EMOTION_V5)" in sb),
+    ("05b blocks the export on a HIGH mouth-held / lip-sync-worse stage-test issue (MOUTH_GATE)",
+     bool(re.search(r"^MOUTH_GATE\s*=\s*True", sb, re.M)) and 'i["code"] == "MOUTH_HELD"' in sb and 'i["code"] == "LIP_REG"' in sb and "Mouth gate FAILED" in sb),
     # ---- automatic stage tests: test videos + quality analysis + test_analysis.md (05a / 05b / 05c)
     *stage_test_checks(),
 ]

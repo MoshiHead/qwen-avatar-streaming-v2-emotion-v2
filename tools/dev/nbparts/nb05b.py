@@ -42,6 +42,19 @@ GATE_VERDICT = r'''
 header("Section 9c · Stability gate verdict")
 if globals().get("_GATE_FAIL"):
     fail(_GATE_FAIL)
+# mouth gate: the visible failures of emotion_v1 / v4 (lips held open / pressed, lip-sync lost) are export blockers
+_tr = WORK / "test_reports" / "05b_emotion_lora" / "metrics" / "metrics.json"
+if MOUTH_GATE and _tr.exists():
+    _bad = [i for i in json.loads(_tr.read_text()).get("issues", [])
+            if (i["code"] == "MOUTH_HELD" and i["severity"] in ("critical", "high", "medium"))
+            or (i["code"] == "LIP_REG" and i["severity"] in ("critical", "high"))]
+    for _i in _bad:
+        warn(f"{_i['id']} [{_i['severity']}] {_i['title']} ({_i.get('emotion')}, {_i.get('clip')}): {_i['detail'][:160]}")
+    if _bad and not SMOKE_TEST:
+        fail(f"Mouth gate FAILED: {len(_bad)} mouth-held / lip-sync issue(s) in the stage test (above): this pack must not "
+             f"go to 05c. Give test_analysis.md + train.log to Claude Code. (MOUTH_GATE = False only to inspect anyway.)")
+    if not _bad:
+        ok("Mouth gate passed: no 'mouth held' (>= medium) / high 'lip-sync worse' issue in the stage test.")
 ok("The stability gate passed (see Section 9); the test report is in " + str(WORK / "test_reports" / "05b_emotion_lora" / "test_analysis.md"))
 '''
 

@@ -29,8 +29,9 @@ BASE_ADAPTER_PATH = ""        # or a local final.pt (then the repo fields are ig
 # ---- data + outputs (ONE avatar: the dataset contains a single identity, weights/ref.jpeg is that avatar)
 EMOTION_DATASET_DIR = None    # None = auto: /workspace/emotion_dataset, /workspace/speech2avatar/emotion_dataset, ...
 WORK_DIR  = "/workspace/qwen_emotion"                     # persistent outputs (data, runs, renderers, logs)
-RUN_NAME  = "emotion_v4"                                  # the LoRA run (05b); 05c reads its exported pack.
-                              # v4 = the articulation-free target (QWEN_EMOTION_V4); emotion_v1 packs hold the mouth open
+RUN_NAME  = "emotion_v5"                                  # the LoRA run (05b); 05c reads its exported pack.
+                              # v5 = articulation- AND rendered-lip-gap-free target (QWEN_EMOTION_V5); emotion_v1 held the
+                              # mouth open, emotion_v4 still parted the lips on happy / disgust and pressed them on sad
 TEST_WAV  = None              # test speech for the grids / videos; None = the project's tools/test_question.wav
                               # (best: a NEUTRAL Aiden/Qwen-TTS clause, the voice the avatar will hear)
 TRAIN_GPU   = "auto"

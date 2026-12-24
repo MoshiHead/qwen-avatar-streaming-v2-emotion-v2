@@ -21,6 +21,10 @@ ARTIC_VAR     = 0.85          # QWEN_EMOTION_V4: the emotion displacement is pro
 ARTIC_MAX_RANK = 3            # base adapter's syllable-rate jaw / lip directions, this share of their variance, at most
 ARTIC_KEEP    = 0.0           # ARTIC_MAX_RANK directions; ARTIC_KEEP of it is kept). Without it MEAD's wide-open happy /
 ARTIC_HP      = 5             # surprise / disgust speech becomes a HELD-OPEN mouth: no closures, poor lip-sync. 0 = off.
+APERTURE      = True          # QWEN_EMOTION_V5: before training, frames are drawn by the B1 renderer, the inner-lip gap is
+                              # measured with landmarks and its motion direction is projected out too (v4 still parted the
+                              # lips on happy / disgust and pressed them on sad: directions speech never uses). ~2-4 min.
+MOUTH_GATE    = True          # gate verdict after the stage test: a 'mouth held' (>= medium) or HIGH 'lip-sync worse' stage-test issue blocks the export
 P_SWAP        = 0.5           # audio-swap decorrelation
 W_SWAP        = 2.0
 W_EXPR        = 1.0           # clip-level expression loss (target "full" only)
