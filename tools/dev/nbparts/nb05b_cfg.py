@@ -42,6 +42,8 @@ RESELECT_PACKS = True         # after training: re-score every packs/stepNNNNNN.
 EVAL_EVERY    = 500
 GRID_EVERY    = 2000          # render a 2x3 emotion grid every N steps (0 = only at the end)
 NUM_GPUS      = 1             # >1: torchrun DDP on the visible GPUs
+TRACE_OVERRIDE = False        # True: train even though the 05a data trace (Stage A6, trace_05a/trace_report.json) is
+                              # missing or found the training data itself broken (dataset / latent / retarget link)
 RESTART       = False         # True: delete the run folder and start from scratch (default: resume)
 
 @@LORA_TEST_BLOCK@@

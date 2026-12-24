@@ -105,6 +105,37 @@ causes and recommended fixes: give that file to Claude Code to investigate probl
 weights alone. It is read-only and never blocks the pipeline: a failure here only prints a warning, and the report says what happened.
 '''
 
+A6_MD = r'''
+### Stage A6 · T1 data trace: does the motion every later stage learns from still carry the REAL mouth? (read-only)
+`qwen_avatar.trace_05a` follows held-out clips through every transformation of the training motion and measures each one
+against the ORIGINAL dataset video (`videos_512`, its own audio): **video** -> **raw latents** on ref.jpeg -> **retargeted
+latents** (`<WORK>/data/*.motion.npy`, what B1 / 05b / 05c train on) -> **adapter** and **adapter + offset** (the A5 test
+motion). Landmark mouth opening vs the video's mouth, pause opening, mouth movement, brows, plus lip-sync vs the audio.
+The verdict names the **first link that loses the mouth**. Notebook 05b refuses to train until this report exists and does
+not name `dataset`, `latent` or `retarget`. Output: `WORK_DIR/trace_05a/` (trace_report.md, side-by-side videos).
+'''
+
+A6 = r'''
+header("Stage A6 · T1 data trace (video -> raw -> retarget -> adapter / composed)")
+TRACE = WORK / "trace_05a"
+rc, _ = psh(f'"$PY" -u -m qwen_avatar.trace_05a --data {shlex.quote(str(DATA))} --dataset {shlex.quote(str(DS))} '
+            f'--full "$W/renderer.ckpt" --ft {shlex.quote(str(FT_CKPT))} --ref "$W/ref.jpeg" '
+            f'--base {shlex.quote(str(ADAPTER))} --narrow "$W/renderer_narrow.pt" --mimi "$W/mimi.safetensors" '
+            f'--out {shlex.quote(str(TRACE))} --per_emotion {2 if SMOKE_TEST else 4} --device cuda', check=False)
+_tr = TRACE / "trace_report.json"
+if rc != 0 or not _tr.exists():
+    warn("The data trace did not finish (see the log above); 05b will not train without it.")
+else:
+    _v = json.loads(_tr.read_text())["verdict"]
+    for f_ in _v["findings"]:
+        print("  -", f_)
+    if _v.get("earliest") in ("dataset", "latent", "retarget"):
+        warn(f"EARLIEST BROKEN LINK: {_v['earliest']} -- the training motion itself has lost the real mouth there. "
+             "Do not train 05b on this data; give trace_report.md + the t1_*.mp4 videos to Claude Code.")
+    else:
+        ok(f"Data trace: earliest broken link = {_v.get('earliest')}")
+'''
+
 from .stage_tests import build_cell                                    # noqa: E402
 
 A5 = build_cell('05a')
@@ -112,4 +143,4 @@ A5 = build_cell('05a')
 # A5 sits right after the training wait and BEFORE the gate: a failing teacher gate stops "Run All" (fail()), and the
 # videos are exactly what you want to look at in that case.
 A_CELLS = [("markdown", STAGE_A_MD), ("code", A1), ("code", A2), ("code", A2B), ("markdown", A5_MD), ("code", A5),
-           ("code", A3), ("code", A4)]
+           ("code", A3), ("code", A4), ("markdown", A6_MD), ("code", A6)]

@@ -220,6 +220,13 @@ checks = [
      all(re.search(r"^DEFAULT_CFG\s*=\s*1(\.0)?\b", s, re.M) for s in (sa, sb, sc))),
     ("05b blocks the export on a HIGH mouth-held / lip-sync-worse stage-test issue (MOUTH_GATE)",
      bool(re.search(r"^MOUTH_GATE\s*=\s*True", sb, re.M)) and 'i["code"] == "MOUTH_HELD"' in sb and 'i["code"] == "LIP_REG"' in sb and "Mouth gate FAILED" in sb),
+    # ---- T1: the 05a data trace (video -> raw -> retarget -> adapter / composed) must exist and not name a broken data link
+    #      before 05b trains (F0 renders: the retargeted happy / surprise / disgust data holds the mouth open in the pauses)
+    ("05a runs the T1 data trace (Stage A6: qwen_avatar.trace_05a with the raw dataset videos + stage A renderer)",
+     "-m qwen_avatar.trace_05a" in sa and "--dataset {shlex.quote(str(DS))}" in sa and "--ft {shlex.quote(str(FT_CKPT))}" in sa),
+    ("05b refuses to train without the trace or on a broken dataset / latent / retarget link (TRACE_OVERRIDE = False)",
+     'trace_05a" / "trace_report.json' in sb and '("dataset", "latent", "retarget")' in sb
+     and bool(re.search(r"^TRACE_OVERRIDE\s*=\s*False", sb, re.M))),
     # ---- automatic stage tests: test videos + quality analysis + test_analysis.md (05a / 05b / 05c)
     *stage_test_checks(),
 ]

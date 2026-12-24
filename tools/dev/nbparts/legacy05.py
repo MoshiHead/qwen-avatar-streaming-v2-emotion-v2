@@ -265,6 +265,20 @@ if TARGET == "residual" and float(ARTIC_VAR) > 0 and _log.exists() and not job_r
     if "articulation subspace (QWEN_EMOTION_V4)" not in _lt or (APERTURE and "lip aperture (QWEN_EMOTION_V5)" not in _lt):
         fail(f"{RUN} was trained WITHOUT the current mouth-preserving target (QWEN_EMOTION_V4 articulation + V5 lip "
              f"aperture): its packs hold the lips open / pressed. Use a new RUN_NAME (default emotion_v5) or RESTART = True.")
+# T1: the 05a data trace must have run on THIS data and must not have found the training motion itself broken
+_tr = DATA.parent / "trace_05a" / "trace_report.json"
+if not job_running("train_emotion"):
+    if not _tr.exists():
+        (warn if TRACE_OVERRIDE else fail)(f"No 05a data trace ({_tr}). Run notebook 05a Stage A6 first: it measures whether "
+            "the motion this LoRA learns from still carries the real mouth (video -> raw -> retarget). TRACE_OVERRIDE = True skips this.")
+    else:
+        _v = json.loads(_tr.read_text())["verdict"]
+        if _v.get("earliest") in ("dataset", "latent", "retarget"):
+            (warn if TRACE_OVERRIDE else fail)(f"The 05a data trace found the training motion broken at the "
+                f"'{_v['earliest']}' link: " + " | ".join(_v["findings"][:3]) + " -- training on it reproduces that mouth. "
+                "Fix 05a first (see trace_report.md); TRACE_OVERRIDE = True trains anyway.")
+        else:
+            ok(f"05a data trace: earliest broken link = {_v.get('earliest')} (training data keeps the real mouth)")
 RUN.mkdir(parents=True, exist_ok=True)
 args = (f"--data {shlex.quote(str(DATA))} --base {shlex.quote(str(ADAPTER))} --out {shlex.quote(str(RUN))} "
         f"--steps {STEPS} --warmup {WARMUP} --batch {BATCH} --crop {CROP} --rank {LORA_RANK} --alpha {LORA_ALPHA} "

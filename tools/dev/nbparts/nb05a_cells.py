@@ -13,7 +13,7 @@ def pick(cells, needle):
 NEED_A = [
     "src/niloys/qwen_avatar/stage_test_videos.py", "src/niloys/qwen_avatar/stage_analysis.py", "src/niloys/qwen_avatar/stage_common.py",
     "src/niloys/qwen_avatar/stage_issues.py", "src/niloys/qwen_avatar/stage_kb.py", "src/niloys/qwen_avatar/stage_report.py",
-    "src/niloys/qwen_avatar/diagnose_renderers.py", "src/niloys/qwen_avatar/face_metrics.py", "src/niloys/qwen_avatar/lipsync_metrics.py",
+    "src/niloys/qwen_avatar/diagnose_renderers.py", "src/niloys/qwen_avatar/trace_05a.py", "src/niloys/qwen_avatar/face_metrics.py", "src/niloys/qwen_avatar/lipsync_metrics.py",
     "src/niloys/qwen_avatar/features.py", "src/niloys/qwen_avatar/dataset.py",
     "scripts/env.sh", "scripts/setup_env.sh", "scripts/prepare_student.sh", "scripts/prepare_emotion.sh",
     "src/niloys/qwen_avatar/emotion.py", "src/niloys/qwen_avatar/emotion_data.py",
