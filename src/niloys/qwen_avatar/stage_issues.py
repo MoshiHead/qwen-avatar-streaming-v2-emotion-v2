@@ -184,6 +184,42 @@ def _compare_issues(add, a: dict, b: dict, emo: str, th: dict, ev: dict) -> None
 
 
 
+def _open_stats(m: dict):
+    """(mean, std) of the landmark mouth opening of one video, or None when landmarks are missing / unreliable."""
+    lmk = m.get("landmarks") or {}
+    if not lmk or lmk.get("error") or not lmk.get("reliable"):
+        return None
+    art = lmk.get("articulation") or {}
+    mu, sd = art.get("open_mean"), art.get("open_std")
+    return (float(mu), float(sd)) if isfin(mu) and isfin(sd) and sd > 1e-6 else None
+
+
+def mouth_shift(m: dict, ref: dict) -> float:
+    """(mean opening of m - mean opening of ref) / ref's std: > 0 = held open, < 0 = held closed. nan without landmarks."""
+    a, r = _open_stats(m), _open_stats(ref)
+    return (a[0] - r[0]) / r[1] if a and r else float("nan")
+
+
+def _mouth_held_issues(add, stage: str, clip, c: dict, th: dict, videos: dict) -> None:
+    """Every emotion video against the SAME model's neutral video on the same audio (05b: also the original adapter):
+    the emotion must not move the mouth's opening LEVEL -- the articulation (closures) belongs to the base adapter.
+    Not for 05a: its test motion is a synthetic display offset (peak), a renderer test, not a deployed expression."""
+    if stage == "05a":
+        return
+    nb = c["pairs"].get("neutral")
+    for emo, p in c["pairs"].items():
+        if emo in ("neutral", "original"):
+            continue
+        b = c["B"][p["b_key"]]
+        ref, ref_name = (c["B"][nb["b_key"]], "the trained neutral video") if nb else (c["A"][p["a_key"]], "the baseline")
+        v = mouth_shift(b, ref)
+        if isfin(v) and abs(v) > th["mouth_shift_max"]:
+            add("MOUTH_HELD", "high" if abs(v) >= th["mouth_shift_high"] else "medium", clip=clip, emotion=emo,
+                value=fnum(v), limit=f"|shift| <= {th['mouth_shift_max']}", video=videos.get((clip, emo)),
+                detail=f"landmark mouth opening is {'HELD OPEN' if v > 0 else 'HELD CLOSED'}: mean shift {v:+.2f} x the std of "
+                       f"{ref_name} (closures lost)")
+
+
 def detect_issues(stage: str, analysis: dict, th: dict, videos: dict | None = None, failures: list | None = None,
                   extra: list | None = None) -> list:
     """Every problem found, sorted by severity, each with evidence, possible causes and fixes.
@@ -210,6 +246,7 @@ def detect_issues(stage: str, analysis: dict, th: dict, videos: dict | None = No
                 seen_a.add(p["a_key"])
                 _health_issues(add, a, "baseline", th, dict(ev, emotion=p["a_key"]))
             _compare_issues(add, a, b, emo, th, ev)
+        _mouth_held_issues(add, stage, clip, c, th, videos)
         n = c["pairs"].get("original") or c["pairs"].get("neutral")
         if n:
             nk = "original" if c["pairs"].get("original") else "neutral"

@@ -17,6 +17,10 @@ LR_EMOTION    = 2e-4          # emotion conditioner (x2, as PersonaPlex)
 CFG_DROP      = 0.2           # null-emotion dropout (classifier-free guidance)
 TARGET        = "residual"    # emotion = slow displacement on top of the frozen base adapter (dataset voice never enters)
 SLOW_WIN      = 12            # expression (slow) window in steps (~1 s)
+ARTIC_VAR     = 0.85          # QWEN_EMOTION_V4: the emotion displacement is projected out of the ARTICULATION subspace (the
+ARTIC_MAX_RANK = 3            # base adapter's syllable-rate jaw / lip directions, this share of their variance, at most
+ARTIC_KEEP    = 0.0           # ARTIC_MAX_RANK directions; ARTIC_KEEP of it is kept). Without it MEAD's wide-open happy /
+ARTIC_HP      = 5             # surprise / disgust speech becomes a HELD-OPEN mouth: no closures, poor lip-sync. 0 = off.
 P_SWAP        = 0.5           # audio-swap decorrelation
 W_SWAP        = 2.0
 W_EXPR        = 1.0           # clip-level expression loss (target "full" only)

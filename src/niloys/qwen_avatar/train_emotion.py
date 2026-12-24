@@ -19,6 +19,10 @@ The PersonaPlex recipe (train_emotion_lora.ipynb, EMOTION_V5), mapped onto the c
     the emotion label only adds the slow (~1 s) expression displacement, measured against the
     neutral clips' mean residual (voice bias removed). Audio-swap rows train the data-driven
     offset of the label on the swapped audio's lip-sync.
+  * ARTICULATION-FREE expression (QWEN_EMOTION_V4, --artic_var > 0): the label's displacement is
+    projected out of the articulation subspace (principal directions of the base adapter's fast,
+    syllable-rate motion on neutral speech), so an emotion can never hold the jaw / lips open and
+    the base adapter's closures -- its lip-sync -- survive. See compute_articulation.
   * neutral-context augmentation (p=0.5): an emotional sample starts from a neutral motion context
     (the runtime start state), so the model has to CREATE the expression from the label instead
     of continuing the expression already present in the teacher-forced context
@@ -200,31 +204,139 @@ def slow_component(x, m, win: int):
 
 
 @torch.no_grad()
+def _clip_free_run(base, c, args, pad_t, device):
+    """Base FREE RUN on a whole clip (the runtime null-row trajectory) and the aligned dataset motion
+    (same alignment as the batcher: motion j = t - lookahead).
+    -> (b_out [1,n,2,32], y_n [1,n,2,32] normalized, msk [n] bool, j [n] long)."""
+    from qwen_avatar.features import stack_context
+    k, L = args.context, args.lookahead
+    mm, ms = base.motion_mean, base.motion_std
+    f = torch.from_numpy(np.asarray(c.feats[0, : c.n], dtype=np.float32)).to(device)
+    x = stack_context(f, k, pad_t).unsqueeze(0)                              # [1,n,F]
+    y = torch.from_numpy(c.motion).to(device)                                # [n,2,32]
+    j = torch.arange(c.n, device=device) - L
+    y_n = ((y[j.clamp(0, c.n - 1)] - mm) / ms).unsqueeze(0)                  # [1,n,2,32]
+    st = base.init_state(1, device, torch.float32)
+    b_out = torch.stack([base.step(x[:, t], st) for t in range(c.n)], 1).float()
+    return b_out, y_n, (j >= 0), j
+
+
+@torch.no_grad()
 def compute_voice_bias(base, clips, args, pad, device, win: int, max_clips: int = 24):
     """bias [64] = mean over neutral clips of slow(motion - base(x)), normalized units, computed
     against the base adapter's FREE RUN on whole clips (the runtime null-row trajectory;
     same alignment as the batcher: motion j = t - lookahead)."""
-    from qwen_avatar.features import stack_context
-    k, L = args.context, args.lookahead
     neut = [c for c in clips if c.emotion == 0][:max_clips]
     if not neut:
         return torch.zeros(64, device=device)
-    mm, ms = base.motion_mean, base.motion_std
     pad_t = torch.as_tensor(pad, device=device, dtype=torch.float32)
     tot, cnt = torch.zeros(64, device=device), 0.0
     for c in neut:
-        f = torch.from_numpy(np.asarray(c.feats[0, : c.n], dtype=np.float32)).to(device)
-        x = stack_context(f, k, pad_t).unsqueeze(0)                              # [1,n,F]
-        y = torch.from_numpy(c.motion).to(device)                                # [n,2,32]
-        j = torch.arange(c.n, device=device) - L
-        y_n = ((y[j.clamp(0, c.n - 1)] - mm) / ms).unsqueeze(0)                  # [1,n,2,32]
-        st = base.init_state(1, device, torch.float32)                           # base FREE-RUN =
-        b_out = torch.stack([base.step(x[:, t], st) for t in range(c.n)], 1).float()   # runtime null row
-        msk = (j >= 0)
+        b_out, y_n, msk, _ = _clip_free_run(base, c, args, pad_t, device)
         d = slow_component(y_n - b_out, msk[None], win)[0].reshape(c.n, 64)
         tot += d[msk].sum(0)
         cnt += float(msk.sum())
     return tot / max(cnt, 1.0)
+
+
+# ---------------------------------------------------------------- articulation subspace (QWEN_EMOTION_V4)
+#
+# Root cause of the 05b/05c happy / surprise / disgust failure (landmarks of the 05b test videos: the
+# original adapter's lips are fully closed in ~40 % of the frames, the trained happy row in 0 %, its
+# 10th-percentile opening = the original's 90th percentile): MEAD actors speak those emotions with an
+# exaggerated, wide-open mouth, so slow(m_e - base(x)) -- the ~1 s average -- contains a large MEAN JAW /
+# LIP OPENING. The residual target adds it as a CONSTANT on top of the base articulation, so the base's
+# closures (b / p / m, pauses) are never reached: the mouth is held open, articulation rides on top of
+# it, and the scale-invariant lip-sync checks (velocity correlation, amplitude ratio) cannot see it.
+#
+# Fix: the articulation subspace U = the principal directions of the base adapter's FAST (syllable-rate,
+# high-passed) motion on neutral speech: the directions the mouth uses to talk. The emotion displacement
+# is projected out of U (keep factor --artic_keep), so the label moves brows / eyes / cheeks / mouth
+# corners while jaw opening and lip closure stay the base adapter's (= its lip-sync). Head pose and the
+# slow expression are low-frequency and are not removed.
+
+def highpass_frames(fr, win: int):
+    """fr [N,32] consecutive frames -> fr - centred moving average over `win` frames (syllable band)."""
+    m = torch.ones(1, fr.shape[0], dtype=torch.bool, device=fr.device)
+    return fr - slow_component(fr[None], m, win)[0]
+
+
+def articulation_subspace(fast, var: float, max_rank: int):
+    """fast [N,32] high-passed frames -> (U [32,k], explained-variance fractions [32] descending).
+    k = the fewest principal directions reaching `var` of the fast variance, 1..max_rank."""
+    fast = fast - fast.mean(0, keepdim=True)
+    cov = fast.T @ fast / max(fast.shape[0] - 1, 1)
+    ev, vec = torch.linalg.eigh(cov.double())
+    ev, vec = ev.flip(0).clamp_min(0.0), vec.flip(1)
+    frac = ev / ev.sum().clamp_min(1e-12)
+    k = int((torch.cumsum(frac, 0) < var).sum().item()) + 1
+    k = max(1, min(k, int(max_rank), fast.shape[1]))
+    return vec[:, :k].float(), frac.float()
+
+
+def project_out(d, U, keep: float = 0.0):
+    """Remove (1 - keep) of the component of d [..., 32] that lies in span(U [32,k])."""
+    if U is None:
+        return d
+    U = U.to(d.dtype)
+    return d - (1.0 - float(keep)) * ((d @ U) @ U.T)
+
+
+@torch.no_grad()
+def compute_articulation(base, clips, args, pad, device, max_clips: int = 24):
+    """U [32,k] from the base FREE RUN on neutral clips (voiced frames, high-passed over
+    args.artic_hp frames), plus the evidence: per emotion, the share of the slow expression
+    displacement slow(m_e - base) - bias that lies in U (the part that would hold the mouth open)."""
+    pad_t = torch.as_tensor(pad, device=device, dtype=torch.float32)
+    neut = [c for c in clips if c.emotion == 0][:max_clips]
+    fast = []
+    for c in neut:
+        b_out, _, msk, j = _clip_free_run(base, c, args, pad_t, device)
+        sp = torch.as_tensor(np.asarray(c.speech, bool), device=device)[j.clamp(0, c.n - 1)] & msk   # [n]
+        fr = b_out[0].reshape(-1, 32)                                            # [2n,32] frames in order
+        hp = highpass_frames(fr, int(args.artic_hp))
+        fast.append(hp[sp.repeat_interleave(2)])
+    if not fast or sum(f.shape[0] for f in fast) < 64:
+        return None, {"error": "not enough neutral voiced frames"}
+    U, frac = articulation_subspace(torch.cat(fast), float(args.artic_var), int(args.artic_max_rank))
+    info = {"rank": int(U.shape[1]), "var_top8": [round(float(v), 3) for v in frac[:8]],
+            "var_kept_in_U": round(float(frac[: U.shape[1]].sum()), 3), "keep": float(args.artic_keep),
+            "hp_frames": int(args.artic_hp)}
+    return U, info
+
+
+@torch.no_grad()
+def expression_share(base, clips, args, pad, device, win: int, bias, U, per_emotion: int = 12) -> dict:
+    """Per emotion: |slow(m - base) - bias| (normalized units, per frame) and the fraction of it that lies in
+    the articulation subspace U. A large share = the data's 'expression' is mostly a held mouth opening."""
+    pad_t = torch.as_tensor(pad, device=device, dtype=torch.float32)
+    out = {}
+    for e in range(1, NUM_EMOTIONS):
+        cs = [c for c in clips if c.emotion == e][:per_emotion]
+        if not cs:
+            continue
+        tot, cnt = torch.zeros(64, device=device), 0.0
+        for c in cs:
+            b_out, y_n, msk, _ = _clip_free_run(base, c, args, pad_t, device)
+            d = slow_component(y_n - b_out, msk[None], win)[0].reshape(c.n, 64)
+            tot += d[msk].sum(0)
+            cnt += float(msk.sum())
+        d = (tot / max(cnt, 1.0) - bias).view(2, 32)
+        dA = d - project_out(d, U, 0.0)
+        out[EMOTION_NAMES[e]] = {"norm": round(float(d.norm() / math.sqrt(2)), 3),
+                                 "share_in_U": round(float(dA.norm() / d.norm().clamp_min(1e-8)), 3)}
+    return out
+
+
+def residual_target(b_out, y_n, m, ids, data_w, swap_w, r: dict):
+    """The open-loop residual target [B,T,2,32] (see EmotionLoss._forward_residual)."""
+    delta = slow_component(y_n - b_out, m, r["win"]) - r["bias"].view(1, 1, 2, 32)
+    d_swap = r["off_norm"][ids.clamp(0, NULL_IDX)].view(-1, 1, 2, 32)
+    delta = torch.where(swap_w.bool()[:, None, None, None], d_swap, delta)
+    # V4: no held jaw / lip opening -- the articulation stays the base adapter's (its closures)
+    delta = project_out(delta, r.get("artic"), r.get("artic_keep", 0.0))
+    delta = delta * (data_w + swap_w)[:, None, None, None]                 # null rows: target = base
+    return b_out + delta
 
 
 # ---------------------------------------------------------------- losses
@@ -296,16 +408,13 @@ class EmotionLoss(nn.Module):
              target = b_out + slow(y - b_out) - voice_bias     (label rows)
                       b_out + offset_mean[label]               (audio-swapped rows)
                       b_out                                    (null rows)
+           with the label displacement projected out of the articulation subspace (V4, r["artic"]).
         """
         r = self.residual
         ctx, b_out = self.base_context(x, float(r.get("ctx_noise", 0.0)))
         out = self.model(x, ctx, ids)[0].float()
         with torch.no_grad():
-            delta = slow_component(y_n - b_out, m, r["win"]) - r["bias"].view(1, 1, 2, 32)
-            d_swap = r["off_norm"][ids.clamp(0, NULL_IDX)].view(-1, 1, 2, 32)
-            delta = torch.where(swap_w.bool()[:, None, None, None], d_swap, delta)
-            delta = delta * (data_w + swap_w)[:, None, None, None]         # null rows: target = base
-            target = b_out + delta
+            target = residual_target(b_out, y_n, m, ids, data_w, swap_w, r)
         mf = m.float()[..., None, None]
         pres = ((out - b_out).pow(2) * mf).sum((1, 2, 3)) / (mf.sum((1, 2, 3)).clamp_min(1.0) * 64)
         Lt = per_sample_losses(out, target, m)
@@ -424,8 +533,12 @@ def free_run_ids(model, xs, ids, device, cfg=1.0, chunk=16):
 
 
 @torch.no_grad()
-def evaluate(model, clips, args, pad, device, offsets_peak, max_clips=48, probe_clips=16):
-    """free-run error with the true label + the expression probe on neutral held-out audio."""
+def evaluate(model, clips, args, pad, device, offsets_peak, max_clips=48, probe_clips=16, probe_offsets=None):
+    """free-run error with the true label + the expression probe on neutral held-out audio.
+    probe_offsets (raw [7,32]): the expression direction the probe compares with (V4: the data peak
+    without its articulation part, the part the target can contain); default offsets_peak."""
+    if probe_offsets is not None:
+        offsets_peak = probe_offsets
     from qwen_avatar.features import stack_context
     was = model.training
     model.eval()
@@ -476,7 +589,7 @@ def evaluate(model, clips, args, pad, device, offsets_peak, max_clips=48, probe_
 
 
 @torch.no_grad()
-def test_voice_eval(model, args, pad, device, offsets_peak, mimi, gain: float = 1.0):
+def test_voice_eval(model, args, pad, device, offsets_peak, mimi, gain: float = 1.0, probe_offsets=None):
     """Free-run the TEST voice (--test_wav: the streaming pipeline's voice, OOD for the dataset)
     with every emotion at cfg 1.0 / default / 2.0. This is the deployment-like check the dataset
     probe cannot give: stability (no renderer-saturating raw motion), lip-sync preservation and
@@ -543,7 +656,7 @@ def test_voice_eval(model, args, pad, device, offsets_peak, mimi, gain: float = 
             lips.append(float((va * vb).sum() / (va.norm() * vb.norm()).clamp_min(1e-8)))
             d = ((fr.reshape(-1, 32).mean(0).cpu() -
                   null_fr[cfg].reshape(-1, 32).mean(0).cpu()) * gain) * std
-            off = torch.as_tensor(offsets_peak[e]).float()
+            off = torch.as_tensor((offsets_peak if probe_offsets is None else probe_offsets)[e]).float()
             if float(off.norm()) > 1e-6:
                 coss.append(float(F.cosine_similarity(d, off, dim=0)))
                 strs.append(float(d.norm() / off.norm().clamp_min(1e-8)))
@@ -588,7 +701,7 @@ def select_score(ev: dict, select_by: str) -> float:
 
 # ---------------------------------------------------------------- packs
 
-def pack_from(model, ema, args, base_pack, index, step, ev, data: Path, voice_bias=None):
+def pack_from(model, ema, args, base_pack, index, step, ev, data: Path, voice_bias=None, articulation=None):
     if ema is not None:
         ema.apply(model)
     st = emotion_state_dict(model)
@@ -603,7 +716,8 @@ def pack_from(model, ema, args, base_pack, index, step, ev, data: Path, voice_bi
                      offsets=index.get("offsets"), retarget={k: v for k, v in index.get("retarget", {}).items()
                                                              if k not in ("speakers",)},
                      data=str(data), args=vars(args), motion_clamp=args.motion_clamp,
-                     extra={"voice_bias": voice_bias} if voice_bias is not None else None)
+                     extra={k: v for k, v in (("voice_bias", voice_bias), ("articulation", articulation))
+                            if v is not None} or None)
 
 
 # ---------------------------------------------------------------- main
@@ -644,6 +758,16 @@ def main():
                     help="residual (QWEN_EMOTION_V2+V3, open loop): emotion = slow displacement on top of the "
                          "frozen base adapter (voice-independent); full: reproduce the dataset motion")
     ap.add_argument("--slow_win", type=int, default=12, help="expression (slow) window in steps (~1 s)")
+    ap.add_argument("--artic_var", type=float, default=0.85,
+                    help="residual target: articulation subspace = the fewest principal directions of the base adapter's "
+                         "fast (syllable-rate) motion on neutral speech that explain this share of its variance; the "
+                         "emotion displacement is projected out of it so the mouth keeps the base closures "
+                         "(QWEN_EMOTION_V4). 0 = off (the V3 target: the held mouth opening of the data is learned)")
+    ap.add_argument("--artic_max_rank", type=int, default=3, help="at most this many articulation directions")
+    ap.add_argument("--artic_keep", type=float, default=0.0,
+                    help="share of the emotion displacement INSIDE the articulation subspace that is kept (0 = none)")
+    ap.add_argument("--artic_hp", type=int, default=5,
+                    help="high-pass window in frames (25 fps) that isolates the syllable-rate articulation")
     ap.add_argument("--ss_cfg_p", type=float, default=0.5,
                     help="LEGACY / --target full only; the residual (open-loop) target ignores this")
     ap.add_argument("--ss_cfg_max", type=float, default=2.5,
@@ -784,9 +908,10 @@ def main():
     val_batches = [vb.sample(min(32, args.batch)) for _ in range(6)]
     offsets_peak = torch.as_tensor(offs.get("peak") or torch.zeros(NULL_IDX + 1, 32).tolist()).float()
 
-    voice_bias = None
+    voice_bias, artic_info, probe_peak = None, None, None
     if args.target == "residual":
         voice_bias = compute_voice_bias(base, train_clips, args, pad, device, args.slow_win)
+        artic_info = None
         om = torch.as_tensor(offs.get("mean") or torch.zeros(NULL_IDX + 1, 32).tolist()).float()
         off_norm = (om / base.motion_std.cpu()).to(device)                 # [7,32] normalized
         off_norm = torch.cat([off_norm, off_norm], dim=-1)                 # [7,64] (2 frames/step)
@@ -795,6 +920,25 @@ def main():
         log(f"target=residual: slow_win={args.slow_win} voice-bias |bias|={float(voice_bias.norm()):.3f} "
             f"(neutral slow residual of the dataset vs the BASE FREE-RUN); open-loop: the emotion row "
             f"is trained on the base adapter's own free-run context (== runtime)")
+        if args.artic_var > 0:
+            artic_U, artic_info = compute_articulation(base, train_clips, args, pad, device)
+            if artic_U is None:
+                raise SystemExit(f"[train_emotion] articulation subspace failed: {artic_info}")
+            artic_info["share"] = expression_share(base, train_clips, args, pad, device, args.slow_win,
+                                                   voice_bias, artic_U)
+            loss_mod.residual.update(artic=artic_U.to(device), artic_keep=float(args.artic_keep))
+            artic_info["basis"] = artic_U.cpu().tolist()
+            # the probe direction = the data peak without its articulation part (normalized space, back to raw)
+            _std = base.motion_std.cpu()
+            probe_peak = project_out(offsets_peak / _std, artic_U.cpu(), args.artic_keep) * _std
+            log(f"articulation subspace (QWEN_EMOTION_V4): rank {artic_info['rank']} = "
+                f"{artic_info['var_kept_in_U']:.0%} of the base's fast motion (top-8 {artic_info['var_top8']}); "
+                f"keep {args.artic_keep:g}. Data expression per emotion (|disp| normalized, share inside the "
+                f"articulation subspace = held mouth opening that is REMOVED from the target): "
+                f"{json.dumps(artic_info['share'])}")
+        else:
+            log("articulation subspace OFF (--artic_var 0): the emotion target keeps the data's held mouth opening "
+                "(QWEN_EMOTION_V3 behaviour; closes fewer lips on happy / surprise / disgust)")
 
     use_amp = args.amp != "none" and device.type == "cuda"
     amp_dtype = torch.bfloat16 if args.amp == "bf16" else torch.float16
@@ -891,7 +1035,7 @@ def main():
             if D.main:
                 ema.apply(model)
                 vl = val_loss(model, base, val_batches, args, device)
-                ev = evaluate(model, val_clips, args, pad, device, offsets_peak)
+                ev = evaluate(model, val_clips, args, pad, device, offsets_peak, probe_offsets=probe_peak)
                 if args.test_wav and args.mimi and Path(args.test_wav).exists() and Path(args.mimi).exists():
                     try:
                         if not hasattr(test_voice_eval, "mimi"):
@@ -899,7 +1043,7 @@ def main():
                             test_voice_eval.mimi = _lme(args.mimi, device)
                         ev.update(test_voice_eval(model, args, pad, device, offsets_peak,
                                                   test_voice_eval.mimi,
-                                                  gain=float(args.motion_gain)))
+                                                  gain=float(args.motion_gain), probe_offsets=probe_peak))
                     except Exception as e_:                               # noqa: BLE001
                         log(f"test-voice evaluation failed (selection falls back to the dataset "
                             f"probe): {e_!r}")
@@ -925,7 +1069,8 @@ def main():
                     metrics_fh.write(json.dumps({"step": step, "kind": "eval", **ev}) + "\n")
                     metrics_fh.flush()
                 pk = pack_from(model, ema, args, base_pack, index, step, ev, data,
-                               voice_bias=voice_bias.cpu().tolist() if voice_bias is not None else None)
+                               voice_bias=voice_bias.cpu().tolist() if voice_bias is not None else None,
+                               articulation=artic_info)
                 atomic_torch_save(pk, out / "last.pt")
                 if args.save_every_eval:
                     (out / "packs").mkdir(exist_ok=True)

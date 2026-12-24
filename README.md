@@ -214,6 +214,22 @@ engine warns when an offset > 0 is used with a residual pack. Renderer **capabil
 defaults, bank options, blink composite, loss mask: `train_emotion_renderer --check_current`, exit 5); the old folder is
 kept as `renderer_final_stale_<time>`.
 
+**Articulation-free expression (QWEN_EMOTION_V4).** MEAD actors speak happy / surprise / disgust with a wide-open mouth,
+so `slow(m − base)` (the ~1 s average) contains a large *mean jaw / lip opening*; the residual target added it as a
+constant on top of the base articulation and the mouth never closed. Landmarks of the 05b v3 test videos (B1 renderer,
+mean inner-lip opening shift × the original adapter's std; closed-lip frames): surprise +4.3 (0 %), happy +2.2 (0 %, original
+39 %), disgust +1.5 (4 %), angry +1.1 (26 %), sad −0.5 (held shut, articulation corr 0.46), neutral +0.1 — exactly the order
+of the visible failures, while the scale-invariant checks (9b velocity correlation, 9f amplitude) passed. B2 reproduces
+the teacher (gate passed), so the renderers only drew the motion they were given. Fix: `train_emotion --artic_var`
+(05b `ARTIC_VAR = 0.85`, `ARTIC_MAX_RANK = 3`, `ARTIC_KEEP = 0`): the label displacement (label rows *and* audio-swap
+offsets) is projected out of the articulation subspace — the principal directions of the base adapter's high-passed
+(syllable-rate) motion on neutral voiced speech — so brows / eyes / cheeks / mouth corners carry the emotion and jaw
+opening + lip closure stay the base adapter's. The run logs `articulation subspace (QWEN_EMOTION_V4)` with the share of
+each emotion's data displacement that was removed; the pack stores it (`articulation`). New checks: `test_emotion` 9g
+(articulation-subspace shift ≤ 0.5 × the original's spread on the test voice) and the stage-test issue `MOUTH_HELD`
+(landmark opening level vs the same model's neutral video, |shift| > 0.75 std). The run folder is new (`RUN_NAME =
+"emotion_v4"`); 05b refuses to resume a run without the V4 log line, and 05c's `--check_current` re-distils B2 for the new pack.
+
 The dataset contains **one avatar identity**; `weights/ref.jpeg` is that avatar and is the reference of the teacher
 and of both narrow renderers. The motion encoder of the full IMTRenderer stays **frozen** in every stage, so all
 motion latents, the expression offsets and the LoRA remain valid whatever the renderer stages do.

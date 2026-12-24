@@ -100,7 +100,7 @@ check("fnum formats NaN / None / numbers safely", fnum(None) == "n/a" and fnum(f
 check("every issue code used by the detector has a catalogue entry",
       {"NONFINITE", "BLANK", "FROZEN", "DUP", "FLICKER_ABS", "FLICKER_REG", "SPIKES", "VIS_LOW", "VIS_REG", "DISTINCT", "IDENTICAL",
        "LIP_MOTIONLESS", "LIP_REG", "LIP_WEAK", "LIP_LAG", "MOVE_DAMPED", "MOVE_AMPL", "FACE_DEAD", "SHARP", "TONE", "NEUTRAL_DRIFT",
-       "MOTION_RANGE", "GEN_FAILED", "LANDMARKS"} <= set(KB))
+       "MOTION_RANGE", "GEN_FAILED", "LANDMARKS", "MOUTH_HELD"} <= set(KB))
 check("every catalogue entry has a severity, causes and fixes", all(v[1] in SEV_RANK and v[2] and v[3] for v in KB.values()))
 
 # ---------------------------------------------------------------- 2. region visibility
@@ -186,6 +186,29 @@ Bsame = {k: ref.copy() for k in ("neutral", "happy", "sad", "angry")}
 res3, th7 = analyse(A5, Bsame, PAIRS, b_ref=ref)
 iss3 = SI.detect_issues("05b", {"clip": res3}, th7)
 check("emotions identical to the original adapter -> VIS_LOW, DISTINCT and IDENTICAL", {"VIS_LOW", "IDENTICAL", "DISTINCT"} <= codes(iss3), str(codes(iss3)))
+# MOUTH_HELD (05b v3 evidence: landmark opening, original adapter mean 0.030 / std 0.023, trained happy 0.081 with 0 % closures)
+import copy as _copy                                                                 # noqa: E402
+res_m = _copy.deepcopy(res)
+
+
+def _lmk(mu, sd=0.023):
+    return {"reliable": True, "conf_mean": 0.9, "articulation": {"open_mean": mu, "open_std": sd}}
+
+
+for _k, _mu in (("neutral", 0.030), ("happy", 0.081), ("sad", 0.026), ("angry", 0.020)):
+    res_m["B"][_k]["landmarks"] = _lmk(_mu)
+iss_m = SI.detect_issues("05b", {"clip": res_m}, th5)
+held = {i["emotion"]: i for i in iss_m if i["code"] == "MOUTH_HELD"}
+check("MOUTH_HELD: happy held open (+2.2 std) -> high; angry pressed shut (-0.43) and sad (-0.17) within limits",
+      "MOUTH_HELD" in KB and held.get("happy", {}).get("severity") == "high" and "HELD OPEN" in held["happy"]["detail"]
+      and "sad" not in held and "angry" not in held, str({k: v["value"] for k, v in held.items()}))
+res_m["B"]["angry"]["landmarks"] = _lmk(0.005)
+held = {i["emotion"] for i in SI.detect_issues("05b", {"clip": res_m}, th5) if i["code"] == "MOUTH_HELD"}
+check("MOUTH_HELD: a mouth pressed shut (-1.1 std) is flagged too; 05a (synthetic display offset) is exempt",
+      "angry" in held and not any(i["code"] == "MOUTH_HELD" for i in SI.detect_issues("05a", {"clip": res_m}, th5)))
+res_nl = _copy.deepcopy(res)
+check("MOUTH_HELD needs reliable landmarks (no landmarks -> no verdict)",
+      not any(i["code"] == "MOUTH_HELD" for i in SI.detect_issues("05b", {"clip": res_nl}, th5)))
 iss_f = SI.detect_issues("05b", {}, th7, {}, [{"clip": "c", "emotion": "happy", "error": "CUDA out of memory"}], [])
 check("a generation failure becomes a GEN_FAILED issue with the error text", iss_f[0]["code"] == "GEN_FAILED" and "out of memory" in iss_f[0]["detail"])
 

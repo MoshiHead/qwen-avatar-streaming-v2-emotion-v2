@@ -39,7 +39,7 @@ if _NILOYS not in sys.path:
 from qwen_avatar.emotion import load_base_pack, load_emotion_pack, load_emotion_student  # noqa: E402
 from qwen_avatar.features import load_mimi_encoder                                       # noqa: E402
 from qwen_avatar.train import atomic_torch_save, atomic_write_text                      # noqa: E402
-from qwen_avatar.train_emotion import select_score, test_voice_eval                     # noqa: E402
+from qwen_avatar.train_emotion import project_out, select_score, test_voice_eval        # noqa: E402
 
 
 def _step_of(p: Path) -> int:
@@ -112,7 +112,14 @@ def main() -> int:
                                               else float(ep.get("motion_clamp") or 0.0)))
             offs = torch.as_tensor((ep.get("offsets") or {}).get("peak")
                                    or torch.zeros(7, 32).tolist()).float()
-            ev = test_voice_eval(model, ns, pad, dev, offs, mimi, gain=gain)
+            # V4 packs: the probe direction is the data peak without its articulation part (as in training)
+            art = ep.get("articulation") or {}
+            probe = None
+            if art.get("basis"):
+                std_ = model.motion_std.cpu()
+                probe = project_out(offs / std_, torch.as_tensor(art["basis"]).float(),
+                                    float(art.get("keep", 0.0))) * std_
+            ev = test_voice_eval(model, ns, pad, dev, offs, mimi, gain=gain, probe_offsets=probe)
             for key in ("val_loss", "val_mse", "val_expr", "val_preserve", "free_nmse", "free_corr",
                         "probe_cos", "probe_strength", "probe_neutral_shift", "probe"):
                 if key in ev0:

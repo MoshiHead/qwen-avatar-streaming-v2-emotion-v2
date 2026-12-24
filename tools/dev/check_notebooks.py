@@ -207,6 +207,14 @@ checks = [
      "--check_current" in sc and "renderer_final_stale_" in sc),
     ("05b fetches weights/ref.jpeg + blink_motion.pt itself (a fresh pod skipped the 05b stage test without them)",
      "prepare_emotion.sh --landmarks" in sb and 'for f in ("ref.jpeg", "blink_motion.pt")' in sb),
+    # ---- QWEN_EMOTION_V4: the emotion must not hold the mouth open / shut (05b v1-v3: happy 0 % closed-lip frames vs ~40 %)
+    ("05b trains the articulation-free target (ARTIC_VAR > 0 passed as --artic_var, + rank / keep / hp)",
+     bool(re.search(r"^ARTIC_VAR\s*=\s*0\.[1-9]", sb, re.M)) and "--artic_var {ARTIC_VAR}" in sb
+     and "--artic_max_rank {ARTIC_MAX_RANK}" in sb and "--artic_keep {ARTIC_KEEP}" in sb and "--artic_hp {ARTIC_HP}" in sb),
+    ("05b refuses to resume / reuse a run trained without the articulation projection",
+     "articulation subspace (QWEN_EMOTION_V4)" in sb),
+    ("the LoRA run is a NEW folder (RUN_NAME emotion_v4), not the emotion_v1 run whose packs hold the mouth open",
+     all(re.search(r'^RUN_NAME\s*=\s*"emotion_v4"', s, re.M) for s in (sa, sb, sc))),
     # ---- automatic stage tests: test videos + quality analysis + test_analysis.md (05a / 05b / 05c)
     *stage_test_checks(),
 ]

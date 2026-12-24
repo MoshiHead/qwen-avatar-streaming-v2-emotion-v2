@@ -254,11 +254,19 @@ RUN = WORK / "runs" / RUN_NAME
 if RESTART and RUN.exists() and not job_running("train_emotion"):
     shutil.rmtree(RUN)
     info(f"RESTART: removed {RUN}")
+# a run folder trained with the OLD target (no articulation projection) must never be resumed or reused: its packs hold the
+# mouth open on happy / surprise / disgust (QWEN_EMOTION_V4). The log line below is written by every V4 run at start-up.
+_log = RUN / "train.log"
+if (TARGET == "residual" and float(ARTIC_VAR) > 0 and _log.exists() and not job_running("train_emotion")
+        and "articulation subspace (QWEN_EMOTION_V4)" not in _log.read_text(errors="replace")):
+    fail(f"{RUN} was trained WITHOUT the articulation-free target (QWEN_EMOTION_V4): its packs hold the mouth open. "
+         f"Use a new RUN_NAME (default emotion_v4) or set RESTART = True.")
 RUN.mkdir(parents=True, exist_ok=True)
 args = (f"--data {shlex.quote(str(DATA))} --base {shlex.quote(str(ADAPTER))} --out {shlex.quote(str(RUN))} "
         f"--steps {STEPS} --warmup {WARMUP} --batch {BATCH} --crop {CROP} --rank {LORA_RANK} --alpha {LORA_ALPHA} "
         + ("--freeze_res_head " if FREEZE_RES_HEAD else "") +
         f"--lr {LR} --lr_emotion {LR_EMOTION} --cfg_drop {CFG_DROP} --target {TARGET} --slow_win {SLOW_WIN} "
+        f"--artic_var {ARTIC_VAR} --artic_max_rank {ARTIC_MAX_RANK} --artic_keep {ARTIC_KEEP} --artic_hp {ARTIC_HP} "
         f"--p_swap {P_SWAP} --w_swap {W_SWAP} "
         f"--w_expr {W_EXPR} --p_neutral_ctx {P_NEUTRAL_CTX} --w_preserve {W_PRESERVE} "
         f"--balance_power {BALANCE_POWER} --default_cfg {DEFAULT_CFG} "
@@ -306,6 +314,9 @@ if rc is not None:
         print(log_tail(LOGS / "train_emotion.log", 40))
         fail(f"Training ended with exit code {rc} (log above). Re-run Section 8 to resume.")
     ok(f"Training finished: {RUN / 'emotion_adapter.pt'}")
+    _art = last_match(RUN / "train.log", r"articulation subspace")
+    if _art:
+        info("target: " + _art.split("[emotion] ", 1)[-1][:900])
 '''),
 ("markdown", r'''
 ## 9 · Evaluate the trained adapter (with the stability gate)

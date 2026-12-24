@@ -72,6 +72,23 @@ def runtime_expression_size(disp: dict, peak, offset: float) -> dict:
     return out
 
 
+ARTIC_SHIFT_MAX = 0.5       # 9g: emotion shift along the articulation subspace, x the original adapter's spread
+
+
+def articulation_shift(null_frames, emo_frames: dict, var: float = 0.85, max_rank: int = 3, hp: int = 5) -> dict:
+    """null_frames [N,32] (original adapter / null row, normalized, consecutive frames) and {e: [N,32]} ->
+    {e: |U^T (mean_e - mean_null)| / spread of the null along U}. U = articulation subspace of the null row
+    (train_emotion.articulation_subspace on its high-passed frames). Not scale-invariant on purpose: a mouth that
+    is held half open has the same velocity correlation and amplitude as the original but never closes."""
+    from qwen_avatar.train_emotion import articulation_subspace, highpass_frames
+    nf = null_frames.float()
+    U, _ = articulation_subspace(highpass_frames(nf, hp), var, max_rank)
+    a = nf @ U
+    spread = float(a.var(0).sum().sqrt().clamp_min(1e-6))
+    m0 = nf.mean(0)
+    return {e: float(((v.float().mean(0) - m0) @ U).norm()) / spread for e, v in emo_frames.items()}
+
+
 def synthetic_base(path: Path, k: int = 2, L: int = 2):
     cfg = StudentConfig(helium_dim=520 * (k + 1), d_model=128, n_layers=3, n_heads=4, ffn_dim=256,
                         attn_window=16, lookahead=L)
@@ -338,12 +355,15 @@ def main():
         norm_max, raw_max, startup, base_raw_max = 0.0, 0.0, 0.0, 0.0
         lips, dsp = [], {}
         dvec, amps = {}, {}            # raw displacement vector per (emotion, cfg); articulation amplitude ratios
+        held = {}                      # normalized frames [2n,32] at the default guidance: 'null' + per emotion
         with torch.no_grad():
             for cf in sorted({1.0, dcfg, 2.0}):        # cf, not cfg: cfg is the StudentConfig
                 nul_full = free(NULL_IDX, cf)
                 if L > 0:
                     startup = max(startup, float(nul_full[:L].abs().max()))
                 nul = nul_full[L:]
+                if cf == dcfg:
+                    held["null"] = nul.reshape(-1, 32).cpu()
                 gnul = nul * gain
                 norm_max = max(norm_max, float(gnul.abs().max()))
                 nul_raw = gnul.reshape(-1, 32).cpu() * std + mean
@@ -356,6 +376,8 @@ def main():
                     if L > 0:
                         startup = max(startup, float(fr_full[:L].abs().max()))
                     fr = fr_full[L:]
+                    if cf == dcfg:
+                        held[e] = fr.reshape(-1, 32).cpu()
                     gfr = fr * gain
                     norm_max = max(norm_max, float(gfr.abs().max()))
                     raw_fr = gfr.reshape(-1, 32).cpu() * std + mean
@@ -407,6 +429,17 @@ def main():
             print(f"  [info] articulation amplitude per emotion (emotion row / original, velocity norm): {json.dumps(amp)}")
             check("9f articulation amplitude preserved (>= 0.7x the original adapter's, every emotion)",
                   min(amp.values()) >= 0.7, f"min {min(amp.values()):.3f} ({min(amp, key=amp.get)})")
+        # 9g the mouth must still CLOSE: shift of the emotion row along the ARTICULATION subspace (principal
+        # directions of the original adapter's fast, syllable-rate motion on this voice) in units of the
+        # original's own spread along it. 05b v1-v3 happy / surprise / disgust held the jaw open: landmarks
+        # showed 0 % closed-lip frames (original ~40 %) while 9b / 9f (scale-invariant) passed.
+        if "null" in held and len(held) > 1:
+            sh = articulation_shift(held["null"], {e: v for e, v in held.items() if e != "null"})
+            sh = {EMOTION_NAMES[e]: round(v, 3) for e, v in sh.items()}
+            print(f"  [info] articulation-subspace shift per emotion at cfg {dcfg:g} (x the original's spread; "
+                  f"> {ARTIC_SHIFT_MAX:g} = mouth held open/closed, the base closures are lost): {json.dumps(sh)}")
+            check(f"9g mouth closures preserved: articulation shift <= {ARTIC_SHIFT_MAX:g}x the original's spread (every emotion)",
+                  max(sh.values()) <= ARTIC_SHIFT_MAX, f"max {max(sh.values()):.2f} ({max(sh, key=sh.get)})")
         # 9d TRUE stability: free-run WITHOUT the clamp. The clamp is a runtime safety net, not a
         # crutch -- a pack that only stays in range because of it is exaggerated / pinned and must
         # not be exported. (The open-loop design in QWEN_EMOTION_V3 is what makes this pass.)
@@ -445,8 +478,37 @@ def main():
         check("10k runtime size: LoRA 1.15x + offset 1.0 = 2.15x is flagged; offset 0 = 1.15x passes",
               abs(r1 - 2.15) < 1e-4 and r1 > RUNTIME_EXPR_MAX and abs(r0 - 1.15) < 1e-4 and r0 <= RUNTIME_EXPR_MAX,
               f"{r1:.2f} / {r0:.2f}")
+        # 10l/10m articulation subspace (QWEN_EMOTION_V4): synthetic 25 fps motion -- a jaw that opens and
+        # closes at the syllable rate (dims 0/1), a slow head sway (dim 5); a 'held-open' emotion (+ jaw) must be
+        # flagged and removed by the projection, a brow emotion (dim 9) kept untouched.
+        from qwen_avatar.train_emotion import articulation_subspace, highpass_frames, project_out
+        tt = torch.arange(600, dtype=torch.float32) / 25.0
+        jaw = torch.relu(torch.sin(2 * math.pi * 4.0 * tt))
+        nf = torch.zeros(600, 32)
+        nf[:, 0], nf[:, 1] = jaw, 0.5 * jaw
+        nf[:, 5] = 0.8 * torch.sin(2 * math.pi * 0.3 * tt)
+        nf += 0.01 * torch.randn(600, 32, generator=torch.Generator().manual_seed(0))
+        U10, _ = articulation_subspace(highpass_frames(nf, 5), 0.85, 3)
+        held_open = nf.clone()
+        held_open[:, 0] += 0.4
+        held_open[:, 1] += 0.2
+        brow = nf.clone()
+        brow[:, 9] += 1.0
+        sh10 = articulation_shift(nf, {"open": held_open, "brow": brow})
+        dd = torch.zeros(32)
+        dd[0], dd[1], dd[9] = 0.4, 0.2, 1.0
+        pr = project_out(dd, U10)
+        check("10l articulation subspace: jaw found (not the slow head sway); a held-open mouth is flagged, a brow "
+              "expression is not",
+              float(U10[:2].norm()) > 0.95 and float(U10[5].norm()) < 0.2
+              and sh10["open"] > ARTIC_SHIFT_MAX and sh10["brow"] < 0.1,
+              f"|U jaw|={float(U10[:2].norm()):.2f} |U head|={float(U10[5].norm()):.2f} shifts {sh10}")
+        check("10m projection removes the held jaw opening and keeps the brow",
+              float(pr[:2].norm()) < 0.05 and abs(float(pr[9]) - 1.0) < 0.05
+              and torch.allclose(project_out(dd, U10, 1.0), dd),
+              f"jaw {float(pr[:2].norm()):.3f} brow {float(pr[9]):.3f}")
         s3 = slow_component(x10, m10, 3)
-        mid = (x10[0, 4] + x10[0, 5] + x10[0, 6]) / 3.0
+        mid =(x10[0, 4] + x10[0, 5] + x10[0, 6]) / 3.0
         check("10b slow averages the window", torch.allclose(s3[0, 5], mid, atol=1e-5),
               f"max|d|={float((s3[0, 5] - mid).abs().max()):.2e}")
         # masked-out tail: a masked frame is estimated from its valid neighbours only
@@ -470,6 +532,29 @@ def main():
               > select_score({**ev_good, "ood_probe_cos": 0.8, "ood_lipsync": 1.0}, "stable_score"))
         check("10g val_loss mode keeps the old behaviour",
               select_score({"val_loss": 0.5}, "val_loss") > select_score({"val_loss": 0.9}, "val_loss"))
+        # 10n the residual TARGET of a label row whose data holds the jaw open (+ a brow raise) on top of the base:
+        # V3 copies the held opening, V4 keeps only the brow; swap rows (offset_mean) are projected too
+        from qwen_avatar.train_emotion import residual_target
+        bo = torch.randn(2, 12, 2, 32)
+        yo = bo.clone()
+        yo[..., 0] += 0.4
+        yo[..., 1] += 0.2
+        yo[..., 9] += 1.0
+        mo = torch.ones(2, 12, dtype=torch.bool)
+        offn = torch.zeros(7, 64)
+        offn[3, [0, 32]] = 0.5
+        offn[3, [1, 33]] = 0.25                                   # along the synthetic jaw direction (1, 0.5)
+        offn[3, [9, 41]] = 1.0
+        r3 = {"win": 3, "bias": torch.zeros(64), "off_norm": offn}
+        r4 = {**r3, "artic": U10, "artic_keep": 0.0}
+        ido, dwo, swo = torch.tensor([2, 3]), torch.tensor([1.0, 0.0]), torch.tensor([0.0, 1.0])
+        t3 = residual_target(bo, yo, mo, ido, dwo, swo, r3) - bo
+        t4 = residual_target(bo, yo, mo, ido, dwo, swo, r4) - bo
+        check("10n V4 target: no held jaw opening (label AND swap rows), the brow expression kept; V3 copies the jaw",
+              float(t3[0, ..., 0].mean()) > 0.35 and float(t4[..., :2].abs().max()) < 0.05
+              and abs(float(t4[0, ..., 9].mean()) - 1.0) < 0.05 and abs(float(t4[1, ..., 9].mean()) - 1.0) < 0.05,
+              f"V3 jaw {float(t3[0, ..., 0].mean()):.2f}, V4 jaw {float(t4[..., :2].abs().max()):.3f}, "
+              f"brow {float(t4[0, ..., 9].mean()):.2f}/{float(t4[1, ..., 9].mean()):.2f}")
         # 10h EmotionLoss forward/backward in BOTH modes on the synthetic student (shapes, finite
         # loss, gradients only in LoRA/emotion) -- incl. the guidance-feedback ss pass
         from qwen_avatar.train_emotion import EmotionLoss
@@ -492,7 +577,11 @@ def main():
         a10 = {"w_l1": 0.5, "w_vel": 2.0, "w_expr": 1.0, "w_swap": 2.0, "w_preserve": 1.0, "ss_w": 0.5}
         for mode, res in (("residual", {"win": 3, "bias": torch.zeros(64, device=dev),
                                         "off_norm": torch.zeros(7, 64, device=dev),
-                                        "ctx_noise": 0.05}), ("full", None)):
+                                        "ctx_noise": 0.05}),
+                          ("residual+articulation", {"win": 3, "bias": torch.zeros(64, device=dev),
+                                                     "off_norm": torch.zeros(7, 64, device=dev),
+                                                     "ctx_noise": 0.05, "artic": U10.to(dev), "artic_keep": 0.0}),
+                          ("full", None)):
             tm10.zero_grad(set_to_none=True)
             lm10.residual = res
             loss10, logs10 = lm10(x10b, p10b, p10b, pv10, y10b, m10b, ids10, dw10, nw10, sw10, a10)

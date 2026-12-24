@@ -67,6 +67,15 @@ KB = {
                  "A temporal lag or smoothing was introduced."],
                 ["Lower the display offset (PACK_OFFSET) or the guidance; raise the lower-face / mouth loss weights; check that the "
                  "pack's clamp (PACK_CLAMP) is not flattening mouth peaks."]),
+    "MOUTH_HELD": ("Mouth held open / closed by the emotion (closures lost)", "high",
+                   ["The emotion shifts the mouth along the ARTICULATION directions (jaw / lip opening): the mouth is held open "
+                    "(happy / surprise / disgust in MEAD are spoken with a wide-open mouth) or pressed shut, so the base "
+                    "adapter's closures (b / p / m, pauses) are never reached. Velocity correlation and amplitude ratios cannot "
+                    "see this (they are scale- and offset-invariant); the landmark opening level can.",
+                    "The pack was trained without the articulation projection (QWEN_EMOTION_V3, --artic_var 0)."],
+                   ["Retrain 05b with the articulation-free target (EMOTION_ARTIC_VAR > 0, train_emotion --artic_var); check "
+                    "test_emotion 9g (articulation shift) and the log line 'articulation subspace (QWEN_EMOTION_V4)'.",
+                    "Never compensate with a smaller guidance or clamp: they shrink the whole expression, not the held mouth."]),
     "LIP_WEAK": ("Weak lip-sync with the speech", "medium",
                  ["The mouth movement correlates only weakly with the audio envelope (a proxy; the baseline may be weak too)."],
                  ["Compare with the baseline value in the table; if both are weak, the adapter / audio is the limit, not this stage."]),
