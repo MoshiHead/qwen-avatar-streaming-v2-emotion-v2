@@ -67,15 +67,18 @@ KB = {
                  "A temporal lag or smoothing was introduced."],
                 ["Lower the display offset (PACK_OFFSET) or the guidance; raise the lower-face / mouth loss weights; check that the "
                  "pack's clamp (PACK_CLAMP) is not flattening mouth peaks."]),
-    "MOUTH_HELD": ("Mouth held open / closed by the emotion (closures lost)", "high",
-                   ["The emotion shifts the mouth along the ARTICULATION directions (jaw / lip opening): the mouth is held open "
-                    "(happy / surprise / disgust in MEAD are spoken with a wide-open mouth) or pressed shut, so the base "
-                    "adapter's closures (b / p / m, pauses) are never reached. Velocity correlation and amplitude ratios cannot "
-                    "see this (they are scale- and offset-invariant); the landmark opening level can.",
-                    "The pack was trained without the articulation projection (QWEN_EMOTION_V3, --artic_var 0)."],
-                   ["Retrain 05b with the articulation-free target (EMOTION_ARTIC_VAR > 0, train_emotion --artic_var); check "
-                    "test_emotion 9g (articulation shift) and the log line 'articulation subspace (QWEN_EMOTION_V4)'.",
-                    "Never compensate with a smaller guidance or clamp: they shrink the whole expression, not the held mouth."]),
+    "MOUTH_HELD": ("Mouth held open / pressed by the emotion (closures lost)", "high",
+                   ["The mouth stays open in the speech PAUSES (happy / surprise / disgust), or speech can no longer be told "
+                    "from silence by the mouth (sad: lips pressed / frozen). Both come from COMPOSING the base adapter's neutral "
+                    "articulation with an emotion displacement (residual target, QWEN_EMOTION_V3-V5): the IMTalker motion latent "
+                    "is not additive in expression x articulation. Velocity correlation and amplitude ratios cannot see it.",
+                    "A wider mouth while SPEAKING is not this issue: MEAD's surprise / happy speech is more open, and the joint "
+                    "target learns it together with the closures."],
+                   ["Train 05b with the joint target (TARGET = 'joint', QWEN_EMOTION_V6: train_emotion --target joint, log "
+                    "line 'target=joint (QWEN_EMOTION_V6)'): the emotion rows learn the data's own emotional articulation.",
+                    "Never compensate with a smaller guidance, clamp or display offset: they shrink the whole expression, and an "
+                    "added offset is exactly the composition that breaks the mouth (05a: base motion + sad offset, lip-sync "
+                    "0.34 -> 0.17 on both renderers)."]),
     "LIP_WEAK": ("Weak lip-sync with the speech", "medium",
                  ["The mouth movement correlates only weakly with the audio envelope (a proxy; the baseline may be weak too)."],
                  ["Compare with the baseline value in the table; if both are weak, the adapter / audio is the limit, not this stage."]),

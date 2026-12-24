@@ -186,26 +186,41 @@ Bsame = {k: ref.copy() for k in ("neutral", "happy", "sad", "angry")}
 res3, th7 = analyse(A5, Bsame, PAIRS, b_ref=ref)
 iss3 = SI.detect_issues("05b", {"clip": res3}, th7)
 check("emotions identical to the original adapter -> VIS_LOW, DISTINCT and IDENTICAL", {"VIS_LOW", "IDENTICAL", "DISTINCT"} <= codes(iss3), str(codes(iss3)))
-# MOUTH_HELD (05b v3 evidence: landmark opening, original adapter mean 0.030 / std 0.023, trained happy 0.081 with 0 % closures)
+# MOUTH_HELD (QWEN_EMOTION_V6 semantics; landmark values measured on the 05b v3 test_question videos, trained panel:
+# neutral mean 0.032 / std 0.021 / pause 0.017 / d' 1.03; happy 0.081 / pause 0.062 / d' 1.66; sad 0.021 / pause 0.025 /
+# d' -0.31; angry 0.054 / pause 0.027 / d' 1.94)
 import copy as _copy                                                                 # noqa: E402
 res_m = _copy.deepcopy(res)
 
 
-def _lmk(mu, sd=0.023):
-    return {"reliable": True, "conf_mean": 0.9, "articulation": {"open_mean": mu, "open_std": sd}}
+def _lmk(mu, sd=0.021, sil=float("nan"), dp=float("nan")):
+    return {"reliable": True, "conf_mean": 0.9,
+            "articulation": {"open_mean": mu, "open_std": sd, "silence_open": sil, "dprime": dp}}
 
 
-for _k, _mu in (("neutral", 0.030), ("happy", 0.081), ("sad", 0.026), ("angry", 0.020)):
-    res_m["B"][_k]["landmarks"] = _lmk(_mu)
+for _k, _v in (("neutral", (0.032, 0.021, 0.017, 1.03)), ("happy", (0.081, 0.020, 0.062, 1.66)),
+               ("sad", (0.021, 0.017, 0.025, -0.31)), ("angry", (0.054, 0.025, 0.027, 1.94))):
+    res_m["B"][_k]["landmarks"] = _lmk(*_v)
 iss_m = SI.detect_issues("05b", {"clip": res_m}, th5)
 held = {i["emotion"]: i for i in iss_m if i["code"] == "MOUTH_HELD"}
-check("MOUTH_HELD: happy held open (+2.2 std) -> high; angry pressed shut (-0.43) and sad (-0.17) within limits",
-      "MOUTH_HELD" in KB and held.get("happy", {}).get("severity") == "high" and "HELD OPEN" in held["happy"]["detail"]
-      and "sad" not in held and "angry" not in held, str({k: v["value"] for k, v in held.items()}))
-res_m["B"]["angry"]["landmarks"] = _lmk(0.005)
-held = {i["emotion"] for i in SI.detect_issues("05b", {"clip": res_m}, th5) if i["code"] == "MOUTH_HELD"}
-check("MOUTH_HELD: a mouth pressed shut (-1.1 std) is flagged too; 05a (synthetic display offset) is exempt",
-      "angry" in held and not any(i["code"] == "MOUTH_HELD" for i in SI.detect_issues("05a", {"clip": res_m}, th5)))
+check("MOUTH_HELD: happy open in the PAUSES (+2.1 std) -> high; sad's mouth no longer tells speech from silence "
+      "(d' -0.31) -> high; angry (pause +0.48) passes",
+      "MOUTH_HELD" in KB and held.get("happy", {}).get("severity") == "high" and "PAUSES" in held["happy"]["detail"]
+      and held.get("sad", {}).get("severity") == "high" and "angry" not in held, str({k: v["value"] for k, v in held.items()}))
+res_m3 = _copy.deepcopy(res_m)
+res_m3["B"]["angry"]["landmarks"] = _lmk(0.085, 0.030, 0.018, 1.50)
+held3 = {i["emotion"]: i for i in SI.detect_issues("05b", {"clip": res_m3}, th5) if i["code"] == "MOUTH_HELD"}
+check("MOUTH_HELD: a WIDER mouth while speaking that still rests in the pauses (natural surprise-like, level +2.5) is "
+      "not flagged", "angry" not in held3, str(held3.get("angry")))
+res_m2 = _copy.deepcopy(res_m)
+res_m2["B"]["neutral"]["landmarks"] = _lmk(0.030, 0.023)            # no silent frames: the opening-level fallback
+res_m2["B"]["happy"]["landmarks"] = _lmk(0.081, 0.020)
+res_m2["B"]["angry"]["landmarks"] = _lmk(0.005, 0.020)
+held2 = {i["emotion"]: i for i in SI.detect_issues("05b", {"clip": res_m2}, th5) if i["code"] == "MOUTH_HELD"}
+check("MOUTH_HELD fallback without silent frames: held open (+2.2) and pressed shut (-1.1) by the opening level; "
+      "05a (synthetic display offset) is exempt",
+      held2.get("happy", {}).get("severity") == "high" and "angry" in held2
+      and not any(i["code"] == "MOUTH_HELD" for i in SI.detect_issues("05a", {"clip": res_m}, th5)), str(sorted(held2)))
 res_nl = _copy.deepcopy(res)
 check("MOUTH_HELD needs reliable landmarks (no landmarks -> no verdict)",
       not any(i["code"] == "MOUTH_HELD" for i in SI.detect_issues("05b", {"clip": res_nl}, th5)))

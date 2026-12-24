@@ -96,7 +96,8 @@ def default_thresholds(stage: str = "05a") -> dict:
         "energy_min": 0.80, "energy_max": 1.25, "face_dead": 1e-4,
         "sharp_min": 0.70, "tone_max": 4.0,
         "distinct_min": 1.0, "identical_diff": 0.30, "landmark_conf_min": 0.60,
-        "mouth_shift_max": 0.75, "mouth_shift_high": 1.5,   # |mean landmark mouth opening - the neutral's| / the neutral's std
+        "mouth_shift_max": 0.75, "mouth_shift_high": 1.5,   # mouth opening in the PAUSES - the neutral's, / the neutral's std
+        "mouth_dprime_ref": 0.8, "mouth_dprime_min": 0.4,   # speech-vs-silence d' of the mouth must keep >= 0.4x the neutral's
         "neutral_psnr_min": float(STAGES.get(stage, STAGES["05a"])["neutral_psnr_min"]),
     }
 

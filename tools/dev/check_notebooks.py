@@ -207,17 +207,17 @@ checks = [
      "--check_current" in sc and "renderer_final_stale_" in sc),
     ("05b fetches weights/ref.jpeg + blink_motion.pt itself (a fresh pod skipped the 05b stage test without them)",
      "prepare_emotion.sh --landmarks" in sb and 'for f in ("ref.jpeg", "blink_motion.pt")' in sb),
-    # ---- QWEN_EMOTION_V4: the emotion must not hold the mouth open / shut (05b v1-v3: happy 0 % closed-lip frames vs ~40 %)
-    ("05b trains the articulation-free target (ARTIC_VAR > 0 passed as --artic_var, + rank / keep / hp)",
-     bool(re.search(r"^ARTIC_VAR\s*=\s*0\.[1-9]", sb, re.M)) and "--artic_var {ARTIC_VAR}" in sb
-     and "--artic_max_rank {ARTIC_MAX_RANK}" in sb and "--artic_keep {ARTIC_KEEP}" in sb and "--artic_hp {ARTIC_HP}" in sb),
-    ("05b refuses to resume / reuse a run trained without the articulation projection",
-     "articulation subspace (QWEN_EMOTION_V4)" in sb),
-    ("the LoRA run is a NEW folder (RUN_NAME emotion_v5), not emotion_v1 / v4 (lips held open / pressed)",
-     all(re.search(r'^RUN_NAME\s*=\s*"emotion_v5"', s, re.M) for s in (sa, sb, sc))),
-    ("05b measures the RENDERED lip gap with the B1 renderer (APERTURE -> --aperture_renderer EARLY) and refuses a non-V5 run",
-     bool(re.search(r"^APERTURE\s*=\s*True", sb, re.M)) and "--aperture_renderer {shlex.quote(str(EARLY))}" in sb
-     and "lip aperture (QWEN_EMOTION_V5)" in sb),
+    # ---- QWEN_EMOTION_V6: the emotion rows learn the data's whole emotional motion (joint target). V3-V5 composed the base's
+    #      neutral articulation with an expression displacement: mouth open in the pauses / sad lips pressed / lips "fixed".
+    ("05b trains the JOINT target (TARGET = joint passed as --target) and no residual-only projection",
+     bool(re.search(r'^TARGET\s*=\s*"joint"', sb, re.M)) and "--target {TARGET}" in sb
+     and bool(re.search(r"^ARTIC_VAR\s*=\s*0(\.0)?\b", sb, re.M)) and bool(re.search(r"^APERTURE\s*=\s*False", sb, re.M))),
+    ("05b refuses to resume / reuse a run trained with another target (V6 log line; V4 / V5 lines for residual runs)",
+     "target=joint (QWEN_EMOTION_V6)" in sb and "articulation subspace (QWEN_EMOTION_V4)" in sb),
+    ("the LoRA run is a NEW folder (RUN_NAME emotion_v6), not emotion_v1-v5 (residual composition)",
+     all(re.search(r'^RUN_NAME\s*=\s*"emotion_v6"', s, re.M) for s in (sa, sb, sc))),
+    ("default emotion guidance 1.0 in 05a / 05b / 05c (joint target: the emotion row IS the data's motion)",
+     all(re.search(r"^DEFAULT_CFG\s*=\s*1(\.0)?\b", s, re.M) for s in (sa, sb, sc))),
     ("05b blocks the export on a HIGH mouth-held / lip-sync-worse stage-test issue (MOUTH_GATE)",
      bool(re.search(r"^MOUTH_GATE\s*=\s*True", sb, re.M)) and 'i["code"] == "MOUTH_HELD"' in sb and 'i["code"] == "LIP_REG"' in sb and "Mouth gate FAILED" in sb),
     # ---- automatic stage tests: test videos + quality analysis + test_analysis.md (05a / 05b / 05c)

@@ -186,12 +186,18 @@ def _compare_issues(add, a: dict, b: dict, emo: str, th: dict, ev: dict) -> None
 
 def _open_stats(m: dict):
     """(mean, std) of the landmark mouth opening of one video, or None when landmarks are missing / unreliable."""
+    art = _articulation(m)
+    if art is None:
+        return None
+    mu, sd = art.get("open_mean"), art.get("open_std")
+    return (float(mu), float(sd)) if isfin(mu) and isfin(sd) and sd > 1e-6 else None
+
+
+def _articulation(m: dict):
     lmk = m.get("landmarks") or {}
     if not lmk or lmk.get("error") or not lmk.get("reliable"):
         return None
-    art = lmk.get("articulation") or {}
-    mu, sd = art.get("open_mean"), art.get("open_std")
-    return (float(mu), float(sd)) if isfin(mu) and isfin(sd) and sd > 1e-6 else None
+    return lmk.get("articulation") or {}
 
 
 def mouth_shift(m: dict, ref: dict) -> float:
@@ -200,10 +206,26 @@ def mouth_shift(m: dict, ref: dict) -> float:
     return (a[0] - r[0]) / r[1] if a and r else float("nan")
 
 
+def pause_shift(m: dict, ref: dict) -> float:
+    """(opening of m in the speech PAUSES - the same for ref) / ref's opening std. > 0 = the mouth stays open where it
+    should rest closed. nan without landmarks or without enough silent frames (articulation_report n_silence < 5)."""
+    a, r, ra = _articulation(m), _articulation(ref), _open_stats(ref)
+    if a is None or r is None or ra is None:
+        return float("nan")
+    sa, sr = a.get("silence_open"), r.get("silence_open")
+    return (float(sa) - float(sr)) / ra[1] if isfin(sa) and isfin(sr) else float("nan")
+
+
 def _mouth_held_issues(add, stage: str, clip, c: dict, th: dict, videos: dict) -> None:
-    """Every emotion video against the SAME model's neutral video on the same audio (05b: also the original adapter):
-    the emotion must not move the mouth's opening LEVEL -- the articulation (closures) belongs to the base adapter.
-    Not for 05a: its test motion is a synthetic display offset (peak), a renderer test, not a deployed expression."""
+    """Every emotion video against the SAME model's neutral video on the same audio (05b: also the original adapter).
+
+    QWEN_EMOTION_V6 semantics (landmark evidence, 05b v3-v5): what looks wrong is NOT a wider mouth while speaking --
+    MEAD's surprise / happy speech really is more open, and the joint target learns it -- but
+    (a) a mouth that stays OPEN IN THE PAUSES (v3 happy / surprise / disgust: silence opening +2.1 / +4.0 / +1.6 x the
+        neutral std, mean shift alone also flagged natural open speech), and
+    (b) speech that can no longer be told from silence (v3 sad: d' -0.31 vs neutral 1.03 -- lips pressed / frozen).
+    Without silent frames the old opening-level rule is the fallback. Not for 05a: its test motion is a synthetic display
+    offset (peak), a renderer test, not a deployed expression."""
     if stage == "05a":
         return
     nb = c["pairs"].get("neutral")
@@ -212,12 +234,24 @@ def _mouth_held_issues(add, stage: str, clip, c: dict, th: dict, videos: dict) -
             continue
         b = c["B"][p["b_key"]]
         ref, ref_name = (c["B"][nb["b_key"]], "the trained neutral video") if nb else (c["A"][p["a_key"]], "the baseline")
-        v = mouth_shift(b, ref)
-        if isfin(v) and abs(v) > th["mouth_shift_max"]:
-            add("MOUTH_HELD", "high" if abs(v) >= th["mouth_shift_high"] else "medium", clip=clip, emotion=emo,
-                value=fnum(v), limit=f"|shift| <= {th['mouth_shift_max']}", video=videos.get((clip, emo)),
-                detail=f"landmark mouth opening is {'HELD OPEN' if v > 0 else 'HELD CLOSED'}: mean shift {v:+.2f} x the std of "
-                       f"{ref_name} (closures lost)")
+        lvl, ps = mouth_shift(b, ref), pause_shift(b, ref)
+        if isfin(ps):
+            if ps > th["mouth_shift_max"]:
+                add("MOUTH_HELD", "high" if ps >= th["mouth_shift_high"] else "medium", clip=clip, emotion=emo,
+                    value=fnum(ps), limit=f"pause shift <= {th['mouth_shift_max']}", video=videos.get((clip, emo)),
+                    detail=f"the mouth stays OPEN IN THE PAUSES: silence opening {ps:+.2f} x the opening std of {ref_name} "
+                           f"above it (opening level while speaking {lvl:+.2f}); closures lost")
+            da, dr = (_articulation(b) or {}).get("dprime"), (_articulation(ref) or {}).get("dprime")
+            if isfin(da) and isfin(dr) and dr >= th["mouth_dprime_ref"] and da < th["mouth_dprime_min"] * dr:
+                add("MOUTH_HELD", "high" if da <= 0 else "medium", clip=clip, emotion=emo, value=fnum(da),
+                    limit=f"d' >= {th['mouth_dprime_min']:g} x {ref_name}'s {dr:.2f}", video=videos.get((clip, emo)),
+                    detail=f"speech is no longer told from silence by the mouth (d' {da:+.2f} vs {dr:.2f}): lips pressed / "
+                           f"frozen while talking (opening level {lvl:+.2f} x std)")
+        elif isfin(lvl) and abs(lvl) > th["mouth_shift_max"]:
+            add("MOUTH_HELD", "high" if abs(lvl) >= th["mouth_shift_high"] else "medium", clip=clip, emotion=emo,
+                value=fnum(lvl), limit=f"|shift| <= {th['mouth_shift_max']}", video=videos.get((clip, emo)),
+                detail=f"landmark mouth opening is {'HELD OPEN' if lvl > 0 else 'HELD CLOSED'}: mean shift {lvl:+.2f} x the std "
+                       f"of {ref_name} (no silent frames in this clip to check the pauses)")
 
 
 def detect_issues(stage: str, analysis: dict, th: dict, videos: dict | None = None, failures: list | None = None,

@@ -15,19 +15,20 @@ FREEZE_RES_HEAD = False       # the emotion row is never fed back (open loop), s
 LR            = 1e-4          # LoRA
 LR_EMOTION    = 2e-4          # emotion conditioner (x2, as PersonaPlex)
 CFG_DROP      = 0.2           # null-emotion dropout (classifier-free guidance)
-TARGET        = "residual"    # emotion = slow displacement on top of the frozen base adapter (dataset voice never enters)
-SLOW_WIN      = 12            # expression (slow) window in steps (~1 s)
-ARTIC_VAR     = 0.85          # QWEN_EMOTION_V4: the emotion displacement is projected out of the ARTICULATION subspace (the
-ARTIC_MAX_RANK = 3            # base adapter's syllable-rate jaw / lip directions, this share of their variance, at most
-ARTIC_KEEP    = 0.0           # ARTIC_MAX_RANK directions; ARTIC_KEEP of it is kept). Without it MEAD's wide-open happy /
-ARTIC_HP      = 5             # surprise / disgust speech becomes a HELD-OPEN mouth: no closures, poor lip-sync. 0 = off.
-APERTURE      = True          # QWEN_EMOTION_V5: before training, frames are drawn by the B1 renderer, the inner-lip gap is
-                              # measured with landmarks and its motion direction is projected out too (v4 still parted the
-                              # lips on happy / disgust and pressed them on sad: directions speech never uses). ~2-4 min.
+TARGET        = "joint"       # QWEN_EMOTION_V6: the emotion rows learn the dataset's WHOLE per-frame motion (expression AND its
+                              # articulation together: the PersonaPlex recipe), from the base adapter's free-run context (open
+                              # loop). "residual" (V3-V5) composed the base's neutral articulation with an expression displacement:
+                              # mouth open in the pauses (happy / surprise / disgust) or pressed (sad), lips looking fixed.
+SLOW_WIN      = 12            # voice-bias window in steps (~1 s); the expression window of the residual target
+ARTIC_VAR     = 0.0           # residual target only (QWEN_EMOTION_V4 articulation projection); ignored by "joint"
+ARTIC_MAX_RANK = 3
+ARTIC_KEEP    = 0.0
+ARTIC_HP      = 5
+APERTURE      = False         # residual target only (QWEN_EMOTION_V5 rendered lip-gap projection); ignored by "joint"
 MOUTH_GATE    = True          # gate verdict after the stage test: a 'mouth held' (>= medium) or HIGH 'lip-sync worse' stage-test issue blocks the export
 P_SWAP        = 0.5           # audio-swap decorrelation
 W_SWAP        = 2.0
-W_EXPR        = 1.0           # clip-level expression loss (target "full" only)
+W_EXPR        = 1.0           # clip-level expression loss (label rows; audio-swapped rows use W_SWAP)
 P_NEUTRAL_CTX = 0.5           # emotional samples start from a neutral motion context
 W_PRESERVE    = 1.0           # null row == original adapter
 BALANCE_POWER = 0.5           # 1/sqrt(freq) class re-weighting
@@ -67,6 +68,13 @@ Second of three notebooks (05a → **05b** → 05c). Trains the emotion adapter 
 avatar's data and evaluates it **through the gated B1 renderer** from 05a (so an expression the old narrow renderer
 would have flattened is judged fairly). `RETARGET = "mean"`, `EARLY_STOP = 0`, all 12 000 steps; every evaluation
 keeps a pack, and `reselect_emotion` afterwards picks the best by the stability-gated test-voice score.
+
+**Training target (QWEN_EMOTION_V6, `TARGET = "joint"`).** The emotion rows are trained per frame on the dataset's real
+emotional motion (expression and its articulation together), exactly like the PersonaPlex emotion LoRA that produced
+natural emotional talking; the null row stays the original adapter and the context is the base adapter's own free run
+(open loop, stable). Runs V3-V5 instead added an expression displacement to the base adapter's neutral articulation, which
+the IMTalker motion latent does not support (mouth open in the pauses, sad lips pressed, "fixed" lips). The Section 9c
+mouth gate checks the rendered video: the mouth must rest in the speech pauses and still tell speech from silence.
 
 **Requires** (from 05a): `data/` and the stage A teacher gate and the stage B1 gate **passed**
 (`renderer_ft/teacher_gate.json`, `renderer_early/gate.json`, `renderer_early/renderer_early.pt`). This notebook stops

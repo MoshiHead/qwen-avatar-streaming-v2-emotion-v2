@@ -29,9 +29,9 @@ BASE_ADAPTER_PATH = ""        # or a local final.pt (then the repo fields are ig
 # ---- data + outputs (ONE avatar: the dataset contains a single identity, weights/ref.jpeg is that avatar)
 EMOTION_DATASET_DIR = None    # None = auto: /workspace/emotion_dataset, /workspace/speech2avatar/emotion_dataset, ...
 WORK_DIR  = "/workspace/qwen_emotion"                     # persistent outputs (data, runs, renderers, logs)
-RUN_NAME  = "emotion_v5"                                  # the LoRA run (05b); 05c reads its exported pack.
-                              # v5 = articulation- AND rendered-lip-gap-free target (QWEN_EMOTION_V5); emotion_v1 held the
-                              # mouth open, emotion_v4 still parted the lips on happy / disgust and pressed them on sad
+RUN_NAME  = "emotion_v6"                                  # the LoRA run (05b); 05c reads its exported pack.
+                              # v6 = joint target (QWEN_EMOTION_V6: the data's own emotional articulation). v1-v5 composed
+                              # the base's neutral articulation with an expression displacement (mouth open in pauses / pressed)
 TEST_WAV  = None              # test speech for the grids / videos; None = the project's tools/test_question.wav
                               # (best: a NEUTRAL Aiden/Qwen-TTS clause, the voice the avatar will hear)
 TRAIN_GPU   = "auto"
@@ -50,7 +50,9 @@ DEFAULT_OFFSET = 0.0          # RUNTIME display offset stored in the pack (05b) 
                               # ~2.2x -> distorted happy / surprise / disgust, mouth held open, lip movement ~0.5x.
 RENDER_TEST_OFFSET = 1.0      # renderer CAPABILITY tests (05a stage test, B1 gate): talking + this x the data's peak
                               # expression, i.e. the real expression size (not a runtime setting)
-DEFAULT_CFG    = 1.5          # emotion guidance stored in the pack (runtime default)
+DEFAULT_CFG    = 1.0          # emotion guidance stored in the pack (runtime default). joint target (V6): 1.0 = the emotion row
+                              # itself = the data's emotional motion; > 1 also exaggerates the articulation difference to the
+                              # base adapter. Section 9 renders cfg 1 / 1.5 / 2 grids to compare (05b v1-v5 residual packs: 1.5)
 MOTION_CLAMP   = 35.0         # runtime safety clamp on NORMALIZED motion stored in the pack (0 = off). 16 (old) clipped the
                               # happy / surprise / disgust peaks (normalized 19-32) although their RAW motion is inside the
                               # renderer-safe range (05b v1 diagnose: 22.9 vs limit 31.7) -> mouth dims pinned at the clamp

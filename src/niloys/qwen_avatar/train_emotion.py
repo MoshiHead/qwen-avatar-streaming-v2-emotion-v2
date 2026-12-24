@@ -14,7 +14,12 @@ The PersonaPlex recipe (train_emotion_lora.ipynb, EMOTION_V5), mapped onto the c
   * audio-swap decorrelation (p=0.3): the audio of a DIFFERENT-emotion clip, the label of this one;
     per-frame losses masked, only the clip-level expression loss (weight 2.0) -> the emotion must
     come from the label, not from the voice (Qwen's TTS voice is not acted)
-  * --target residual (default, QWEN_EMOTION_V2+V3): the dataset voice never enters the target. The
+  * --target joint (DEFAULT, QWEN_EMOTION_V6): the PersonaPlex recipe proper -- label rows are trained per frame
+    on the dataset's WHOLE emotional motion (expression and its articulation together), null rows on the frozen
+    base adapter, audio-swapped rows on the clip-level expression only; open loop like V3 (the context is the
+    base adapter's own free run). The residual family below composed a neutral articulation with an expression
+    displacement, which the IMTalker latent does not support (see joint_target for the measured evidence).
+  * --target residual (QWEN_EMOTION_V2-V5): the dataset voice never enters the target. The
     fast (lip-sync) part of the target is the FROZEN base adapter's own output on the same audio;
     the emotion label only adds the slow (~1 s) expression displacement, measured against the
     neutral clips' mean residual (voice bias removed). Audio-swap rows train the data-driven
@@ -460,6 +465,41 @@ def residual_target(b_out, y_n, m, ids, data_w, swap_w, r: dict):
     return b_out + delta
 
 
+# ---------------------------------------------------------------- joint target (QWEN_EMOTION_V6, default)
+#
+# Why the residual family (V3 / V4 / V5) cannot work, measured on the rendered videos (68-point landmarks):
+#   * the IMTalker motion latent is NOT additive in expression x articulation. The base adapter's neutral
+#     articulation + an expression displacement does not render as "talking with that expression":
+#       - 05a stage test, BOTH full renderers: the existing adapter's motion + the constant sad data offset ->
+#         landmark lip-sync 0.34 -> 0.17 (best lag -5.5 frames = no real correlation);
+#       - V3 (base + slow(m - base)): sad d' -0.31 (lips open MORE in pauses than while speaking), lip corr 0.11;
+#         happy / surprise / disgust kept moving (corr 0.46-0.58) but the mouth stayed open in the pauses
+#         (silence opening 0.062 / 0.102 / 0.050 vs neutral 0.004-0.017);
+#       - V4 / V5 removed the mouth part of the displacement: the opening level is the base's again, but sad
+#         still has lip corr 0.12 and the lips look fixed / forced (a neutral mouth pasted under an emotional face).
+#   * the dataset itself renders fine: real emotional speech is drawn with real articulation by the same renderers
+#     (stage A is trained on those frames; the V5 aperture fit on dataset motion has held-out R2 0.89).
+# The PersonaPlex recipe that produced natural emotional talking (IMTalker_Personaplex_emotion_train_avatar,
+# train_emotion_lora.ipynb) never composes: its emotion LoRA is trained per frame on the REAL emotional motion
+# (flow-matching + velocity + clip-expression loss), i.e. emotion and articulation are learned JOINTLY.
+#
+# --target joint = that recipe on the causal student, with the V3 stability kept:
+#     target(x, e) = m_e - bias                           (label rows: the data's whole per-frame motion)
+#     target(x)    = base(x)                              (null rows: the original adapter, unchanged)
+#     audio-swapped rows: NO per-frame target (the lips cannot match another clip's audio); only the
+#                         clip-level expression loss towards m_e's clip mean (PersonaPlex: swap -> expr loss only)
+#   bias = the neutral clips' mean slow residual vs the base free run (the dataset-voice / recording-style level
+#   offset; constant), so the neutral label sits at the base adapter's level.
+#   OPEN LOOP exactly as V3: the context is the frozen base adapter's own free run (the runtime null-row
+#   trajectory), so the emotion row is never fed back and cannot diverge (what broke the closed-loop V1/V2 'full').
+
+def joint_target(b_out, y_n, m, ids, data_w, swap_w, r: dict):
+    """The open-loop joint target [B,T,2,32]: label / swap rows = dataset motion - voice bias, null rows = base."""
+    yb = y_n - r["bias"].view(1, 1, 2, 32)
+    lab = (data_w + swap_w) > 0
+    return torch.where(lab[:, None, None, None], yb, b_out)
+
+
 # ---------------------------------------------------------------- losses
 
 def per_sample_losses(out, y, m):
@@ -532,16 +572,22 @@ class EmotionLoss(nn.Module):
            with the label displacement projected out of the articulation subspace (V4, r["artic"]).
         """
         r = self.residual
+        joint = r.get("mode") == "joint"
         ctx, b_out = self.base_context(x, float(r.get("ctx_noise", 0.0)))
         out = self.model(x, ctx, ids)[0].float()
         with torch.no_grad():
-            target = residual_target(b_out, y_n, m, ids, data_w, swap_w, r)
+            target = (joint_target if joint else residual_target)(b_out, y_n, m, ids, data_w, swap_w, r)
         mf = m.float()[..., None, None]
         pres = ((out - b_out).pow(2) * mf).sum((1, 2, 3)) / (mf.sum((1, 2, 3)).clamp_min(1.0) * 64)
         Lt = per_sample_losses(out, target, m)
         frame = Lt["mse"] + a["w_l1"] * Lt["l1"] + a["w_vel"] * Lt["vel"]
-        wrow = data_w + a["w_swap"] * swap_w + a["w_preserve"] * null_w
-        loss = wmean(frame, wrow) + a["w_expr"] * wmean(Lt["expr"], data_w + swap_w)
+        if joint:
+            # QWEN_EMOTION_V6: swapped rows get no per-frame target (PersonaPlex: label-only expression loss)
+            loss = wmean(frame, data_w + a["w_preserve"] * null_w) + a["w_expr"] * wmean(Lt["expr"], data_w) \
+                + a["w_swap"] * wmean(Lt["expr"], swap_w)
+        else:
+            wrow = data_w + a["w_swap"] * swap_w + a["w_preserve"] * null_w
+            loss = wmean(frame, wrow) + a["w_expr"] * wmean(Lt["expr"], data_w + swap_w)
         Ly = per_sample_losses(out, y_n, m)                                # logged vs the raw data
         return loss, {"frame": wmean(frame, data_w), "mse": wmean(Ly["mse"], data_w),
                       "expr": wmean(Lt["expr"], data_w), "swap_expr": wmean(Lt["expr"], swap_w),
@@ -875,9 +921,11 @@ def main():
     ap.add_argument("--p_start0", type=float, default=0.3, help="crops starting at the clip start")
     ap.add_argument("--ctx_noise", type=float, default=0.1, help="noise on the teacher-forced motion context")
     ap.add_argument("--ss_w", type=float, default=0.5, help="scheduled-sampling pass weight")
-    ap.add_argument("--target", default="residual", choices=["residual", "full"],
-                    help="residual (QWEN_EMOTION_V2+V3, open loop): emotion = slow displacement on top of the "
-                         "frozen base adapter (voice-independent); full: reproduce the dataset motion")
+    ap.add_argument("--target", default="joint", choices=["joint", "residual", "full"],
+                    help="joint (QWEN_EMOTION_V6, default, open loop): label rows learn the dataset's whole per-frame "
+                         "motion (emotion + its articulation together, the PersonaPlex recipe) from the base adapter's "
+                         "free-run context; residual (V2-V5, open loop): emotion = slow displacement added to the "
+                         "frozen base adapter's articulation; full: LEGACY closed loop (diverged in V1/V2)")
     ap.add_argument("--slow_win", type=int, default=12, help="expression (slow) window in steps (~1 s)")
     ap.add_argument("--artic_var", type=float, default=0.85,
                     help="residual target: articulation subspace = the fewest principal directions of the base adapter's "
@@ -1036,14 +1084,23 @@ def main():
     offsets_peak = torch.as_tensor(offs.get("peak") or torch.zeros(NULL_IDX + 1, 32).tolist()).float()
 
     voice_bias, artic_info, probe_peak = None, None, None
-    if args.target == "residual":
+    if args.target in ("residual", "joint"):
         voice_bias = compute_voice_bias(base, train_clips, args, pad, device, args.slow_win)
         artic_info = None
         om = torch.as_tensor(offs.get("mean") or torch.zeros(NULL_IDX + 1, 32).tolist()).float()
         off_norm = (om / base.motion_std.cpu()).to(device)                 # [7,32] normalized
         off_norm = torch.cat([off_norm, off_norm], dim=-1)                 # [7,64] (2 frames/step)
-        loss_mod.residual = {"win": int(args.slow_win), "bias": voice_bias,
+        loss_mod.residual = {"win": int(args.slow_win), "bias": voice_bias, "mode": args.target,
                              "off_norm": off_norm, "ctx_noise": float(args.ctx_noise)}
+    if args.target == "joint":
+        log(f"target=joint (QWEN_EMOTION_V6): label rows learn the dataset's WHOLE per-frame motion (emotion and its "
+            f"articulation jointly, the PersonaPlex recipe) minus the neutral voice bias |bias|="
+            f"{float(voice_bias.norm()):.3f}; null rows = the base adapter; audio-swapped rows: clip-level expression "
+            f"loss only (w_swap {args.w_swap:g}); open loop: the context is the base adapter's own free run (== runtime). "
+            f"No articulation / lip-aperture projection (the mouth comes from the data)")
+        if args.artic_var > 0 or args.aperture_renderer:
+            log("note: --artic_var / --aperture_renderer apply to --target residual only and are ignored here")
+    if args.target == "residual":
         log(f"target=residual: slow_win={args.slow_win} voice-bias |bias|={float(voice_bias.norm()):.3f} "
             f"(neutral slow residual of the dataset vs the BASE FREE-RUN); open-loop: the emotion row "
             f"is trained on the base adapter's own free-run context (== runtime)")

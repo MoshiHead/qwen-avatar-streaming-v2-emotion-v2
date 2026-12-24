@@ -243,6 +243,35 @@ lip-gap shift per emotion for the V3 / V4 / V5 targets. New check `test_emotion`
 the base's std); 05b's **mouth gate** (Section 9c) blocks the export on any stage-test `MOUTH_HELD` (≥ medium) or high
 `LIP_REG`. Run folder `RUN_NAME = "emotion_v5"`.
 
+**Joint target (QWEN_EMOTION_V6, the default; supersedes V3-V5).** V3-V5 all *composed* the base adapter's neutral
+articulation with an emotion displacement (V4 / V5 only removed more of the displacement's mouth part). The IMTalker motion
+latent does not support that composition. Evidence from the rendered videos (68-point landmarks):
+- **05a stage test:** the existing adapter's motion plus the constant sad data offset gives landmark lip-sync 0.34 → 0.17
+  (best lag −5.5 frames) on *both* full renderers.
+- **V3:** happy / surprise / disgust kept the mouth open in the speech pauses (silence opening 0.062 / 0.102 / 0.050 vs
+  neutral 0.004-0.017); sad's mouth no longer told speech from silence (d′ −0.31, lip corr 0.11).
+- **V5:** the opening level is the base's again, but mouth crops show a fixed smile with teeth (happy), soft / blurred lips
+  (surprise), pressed lips (disgust) and articulation visible only on strong syllables. These motions lie outside what the
+  renderers were trained on (real emotional frames).
+
+The PersonaPlex emotion LoRA (`IMTalker_Personaplex_emotion_train_avatar/train_emotion_lora.ipynb`) that produced natural
+emotional talking never composes: its FM generator is trained *per frame on the real emotional motion*, so emotion and
+articulation are learned jointly. `train_emotion --target joint` is that recipe on the causal student:
+- label rows: target = dataset motion − neutral voice bias (per frame: mse / l1 / velocity + clip-expression loss);
+- null row: the original adapter (preservation);
+- audio-swapped rows: the clip-level expression loss only (no per-frame target; PersonaPlex does the same);
+- the V3 **open loop** is kept: the context is the base adapter's own free run, so the emotion row is never fed back and
+  cannot diverge (the closed-loop V1 / V2 `full` failure).
+
+No articulation / lip-gap projection is used (`ARTIC_VAR = 0`, `APERTURE = False`; both stay available for `--target
+residual`). The default guidance is `DEFAULT_CFG = 1.0`: the emotion row itself is the data's emotional motion, and guidance
+above 1 also extrapolates its articulation difference to the base adapter (Section 9 still renders cfg 1 / 1.5 / 2 grids).
+The runtime is unchanged. The stage-test `MOUTH_HELD` rule now judges what looks wrong: the mouth open **in the pauses**, or a
+speech-vs-silence d′ below 0.4× the neutral video's. A wider mouth *while speaking* is no longer flagged, because MEAD's
+surprise / happy speech really is wider. `test_emotion` 9g is informational for joint packs; new tests 10q / 10r cover the
+joint target. Run folder `RUN_NAME = "emotion_v6"`; 05b refuses to resume a run without the log line
+`target=joint (QWEN_EMOTION_V6)`.
+
 The dataset contains **one avatar identity**; `weights/ref.jpeg` is that avatar and is the reference of the teacher
 and of both narrow renderers. The motion encoder of the full IMTRenderer stays **frozen** in every stage, so all
 motion latents, the expression offsets and the LoRA remain valid whatever the renderer stages do.

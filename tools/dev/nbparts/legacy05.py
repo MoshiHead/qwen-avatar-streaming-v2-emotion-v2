@@ -28,10 +28,10 @@ So the proven recipe is **mapped onto the causal student** (`src/niloys/qwen_ava
 
 **Voice independence and stability (QWEN_EMOTION_V3, open loop).** The dataset's voice is NOT the streaming voice
 (Qwen3-TTS), and the avatar receives only PCM audio — there is no speaker/voice conditioning anywhere in
-the pipeline to reuse. So the dataset voice is kept out of the training target instead (`TARGET = "residual"`,
-the default): the fast, frame-to-frame lip-sync comes from the **frozen base adapter's own output** on the
-same audio, and the emotion label only adds the slow (~1 s) expression displacement (brows, eyes, mouth
-corners), measured against the neutral clips so the dataset-voice bias cancels. Stability is
+the pipeline to reuse. (V3-V5 therefore kept the dataset voice out of the target, `TARGET = "residual"`: base
+articulation + a slow expression displacement. That composition does not render as emotional talking -- mouth open
+in the pauses, sad lips pressed -- so QWEN_EMOTION_V6 trains the emotion rows on the data's whole emotional motion,
+`TARGET = "joint"`, the default; the audio swap keeps the label, not the voice, in charge of the expression.) Stability is
 structural, not tuned: at runtime **only the frozen base adapter's own (null) trajectory is fed back**,
 so the emotion row is open loop and an emotion error can never accumulate through the residual head
 (this is what broke the V1/V2 packs: the emotion row fed on its own output and diverged, e.g.
@@ -108,9 +108,8 @@ FREEZE_RES_HEAD = False       # exclude head_res from LoRA. NOT needed with the 
 LR            = 1e-4          # LoRA
 LR_EMOTION    = 2e-4          # emotion conditioner (x2, as PersonaPlex)
 CFG_DROP      = 0.2           # null-emotion dropout (classifier-free guidance)
-TARGET        = "residual"    # "residual" (default: emotion = slow displacement on top of the frozen
-                              # base adapter -> the DATASET's voice never enters the target; lip sync
-                              # always comes from the base adapter) | "full" (the old behaviour)
+TARGET        = "joint"       # "joint" (default, QWEN_EMOTION_V6: the data's whole emotional motion, open loop) |
+                              # "residual" (V3-V5: base articulation + slow displacement) | "full" (legacy closed loop)
 SLOW_WIN      = 12            # expression (slow) window in steps (~1 s)
 P_SWAP        = 0.5           # audio-swap decorrelation (with residual targets any audio fits any label)
 W_SWAP        = 2.0
@@ -254,9 +253,13 @@ RUN = WORK / "runs" / RUN_NAME
 if RESTART and RUN.exists() and not job_running("train_emotion"):
     shutil.rmtree(RUN)
     info(f"RESTART: removed {RUN}")
-# a run folder trained with the OLD target (no articulation projection) must never be resumed or reused: its packs hold the
-# mouth open on happy / surprise / disgust (QWEN_EMOTION_V4). The log line below is written by every V4 run at start-up.
+# a run folder trained with ANOTHER target must never be resumed or reused. Every run writes its target line at start-up:
+# "target=joint (QWEN_EMOTION_V6)" (the default) or, for the residual family, the V4 / V5 projection lines.
 _log = RUN / "train.log"
+if TARGET == "joint" and _log.exists() and not job_running("train_emotion"):
+    if "target=joint (QWEN_EMOTION_V6)" not in _log.read_text(errors="replace"):
+        fail(f"{RUN} was trained with the OLD residual target (QWEN_EMOTION_V3-V5: base articulation + an expression "
+             f"displacement, mouth open in the pauses / sad lips pressed). Use a new RUN_NAME (default emotion_v6) or RESTART = True.")
 if TARGET == "residual" and float(ARTIC_VAR) > 0 and _log.exists() and not job_running("train_emotion"):
     _lt = _log.read_text(errors="replace")
     if "articulation subspace (QWEN_EMOTION_V4)" not in _lt or (APERTURE and "lip aperture (QWEN_EMOTION_V5)" not in _lt):
@@ -316,7 +319,7 @@ if rc is not None:
         print(log_tail(LOGS / "train_emotion.log", 40))
         fail(f"Training ended with exit code {rc} (log above). Re-run Section 8 to resume.")
     ok(f"Training finished: {RUN / 'emotion_adapter.pt'}")
-    for _pat in (r"articulation subspace", r"lip aperture"):
+    for _pat in (r"target=joint", r"articulation subspace", r"lip aperture"):
         _art = last_match(RUN / "train.log", _pat)
         if _art:
             info("target: " + _art.split("[emotion] ", 1)[-1][:1200])

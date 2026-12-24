@@ -439,8 +439,15 @@ def main():
             sh = {EMOTION_NAMES[e]: round(v, 3) for e, v in sh.items()}
             print(f"  [info] articulation-subspace shift per emotion at cfg {dcfg:g} (x the original's spread; "
                   f"> {ARTIC_SHIFT_MAX:g} = mouth held open/closed, the base closures are lost): {json.dumps(sh)}")
-            check(f"9g mouth closures preserved: articulation shift <= {ARTIC_SHIFT_MAX:g}x the original's spread (every emotion)",
-                  max(sh.values()) <= ARTIC_SHIFT_MAX, f"max {max(sh.values()):.2f} ({max(sh, key=sh.get)})")
+            if (ep.get("args") or {}).get("target") == "joint":
+                # QWEN_EMOTION_V6: the joint target learns the data's own mouth (MEAD surprise / happy speech IS more
+                # open); a level shift is expected here. Closures are judged on the rendered video instead (stage test
+                # MOUTH_HELD = mouth open in the PAUSES, LIP_REG = landmark lip-sync vs the audio).
+                print(f"  [info] 9g not gated for a --target joint pack (the mouth level is the data's; max shift "
+                      f"{max(sh.values()):.2f} ({max(sh, key=sh.get)})); see the 05b stage test MOUTH_HELD / LIP_REG")
+            else:
+                check(f"9g mouth closures preserved: articulation shift <= {ARTIC_SHIFT_MAX:g}x the original's spread (every emotion)",
+                      max(sh.values()) <= ARTIC_SHIFT_MAX, f"max {max(sh.values()):.2f} ({max(sh, key=sh.get)})")
         # 9h the RENDERED lip gap (QWEN_EMOTION_V5): the pack's measured aperture direction w (renderer + landmarks at
         # training time). 05b emotion_v4 passed 9g while happy / disgust kept parted lips and sad pressed them: those
         # emotions open / press the lips through directions speech never uses.
@@ -616,7 +623,9 @@ def main():
         nw10 = torch.tensor([0.0, 1.0, 0.0], device=dev)
         sw10 = torch.zeros(B10, device=dev)
         a10 = {"w_l1": 0.5, "w_vel": 2.0, "w_expr": 1.0, "w_swap": 2.0, "w_preserve": 1.0, "ss_w": 0.5}
-        for mode, res in (("residual", {"win": 3, "bias": torch.zeros(64, device=dev),
+        for mode, res in (("joint", {"win": 3, "bias": torch.zeros(64, device=dev), "mode": "joint",
+                                     "off_norm": torch.zeros(7, 64, device=dev), "ctx_noise": 0.05}),
+                          ("residual", {"win": 3, "bias": torch.zeros(64, device=dev),
                                         "off_norm": torch.zeros(7, 64, device=dev),
                                         "ctx_noise": 0.05}),
                           ("residual+articulation", {"win": 3, "bias": torch.zeros(64, device=dev),
@@ -633,6 +642,35 @@ def main():
             check(f"10h {mode}: finite loss, grads only in LoRA/emotion",
                   bool(torch.isfinite(loss10)) and not bad10 and keys10 <= set(logs10),
                   f"loss={float(loss10):.3f} bad={bad10[:3]}")
+        # 10q joint target (QWEN_EMOTION_V6): label rows = the data's per-frame motion - voice bias, null rows = the
+        # base free run; an audio-swapped row has NO per-frame target (only its clip mean counts), so its lips are never
+        # pulled towards another clip's audio
+        from qwen_avatar.train_emotion import joint_target
+        bias10 = 0.3 * torch.randn(64, device=dev)
+        rj = {"win": 3, "bias": bias10, "mode": "joint", "off_norm": torch.zeros(7, 64, device=dev), "ctx_noise": 0.0}
+        bo10 = torch.randn(B10, T10, 2, 32, device=dev)
+        sw10q = torch.tensor([0.0, 0.0, 1.0], device=dev)
+        dw10q = torch.tensor([1.0, 0.0, 0.0], device=dev)
+        tj = joint_target(bo10, y10b, m10b, ids10, dw10q, sw10q, rj)
+        check("10q joint target: label rows = data - voice bias (incl. the fast articulation), null rows = base",
+              torch.allclose(tj[0], y10b[0] - bias10.view(2, 32)) and torch.allclose(tj[1], bo10[1])
+              and torch.allclose(tj[2], y10b[2] - bias10.view(2, 32)))
+        lm10.residual = rj
+        with torch.no_grad():
+            torch.manual_seed(0)
+            l_a, _ = lm10(x10b, p10b, p10b, pv10, y10b, m10b, ids10, dw10q, 1.0 - dw10q - sw10q, sw10q, a10)
+            y_fast = y10b.clone()
+            wig = torch.randn(T10, 2, 32, device=dev)
+            y_fast[2] = y_fast[2] + (wig - wig.mean((0, 1), keepdim=True))          # zero clip mean: articulation only
+            torch.manual_seed(0)
+            l_b, _ = lm10(x10b, p10b, p10b, pv10, y_fast, m10b, ids10, dw10q, 1.0 - dw10q - sw10q, sw10q, a10)
+            y_lab = y10b.clone()
+            y_lab[0] = y_lab[0] + (wig - wig.mean((0, 1), keepdim=True))
+            torch.manual_seed(0)
+            l_c, _ = lm10(x10b, p10b, p10b, pv10, y_lab, m10b, ids10, dw10q, 1.0 - dw10q - sw10q, sw10q, a10)
+        check("10r joint loss: a swapped row's per-frame motion is ignored (clip mean only), a label row's is learned",
+              abs(float(l_a) - float(l_b)) < 1e-4 * max(1.0, abs(float(l_a))) and abs(float(l_c) - float(l_a)) > 1e-3,
+              f"swap change {abs(float(l_a) - float(l_b)):.2e}, label change {abs(float(l_c) - float(l_a)):.3f}")
     except ImportError as e10:
         print(f"  [info] residual/selection tests skipped: {e10}")
 

@@ -82,7 +82,7 @@ class AudioMotionEngine:
                         "clamp": stored_clamp if emotion_clamp is None else max(0.0, float(emotion_clamp))}
             self.emo_offsets = EMO.offset_table(model).to(self.device)            # [7,32] raw avatar units
             _eff_off = float(emotion_offset) if emotion_offset is not None else self.emo["offset"]
-            if _eff_off > 0 and (epack.get("args") or {}).get("target", "residual") == "residual":
+            if _eff_off > 0 and (epack.get("args") or {}).get("target", "residual") in ("residual", "joint"):
                 # the residual LoRA already produces the data's whole expression; the display offset adds a second
                 # copy on top (pack default 1.0 -> ~2x: distorted happy / surprise / disgust, mouth held open)
                 print(f"[qwen_avatar] WARNING: display offset {_eff_off:g} on a residual-target emotion pack "
