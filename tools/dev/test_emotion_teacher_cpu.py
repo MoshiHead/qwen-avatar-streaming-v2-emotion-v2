@@ -1,8 +1,8 @@
-"""CPU tests of QWEN_EMOTION_V7 (05b teacher target): the vendored PersonaPlex emotion generator, the batching of its motion,
-the trainer path and the SyncNet gate.   python tools/dev/test_emotion_teacher_cpu.py
+"""CPU tests of QWEN_EMOTION_V7 / V8 (05b teacher target): the vendored PersonaPlex emotion generator, the batching of its motion,
+the trainer path, the SyncNet gate and the eyes (blink mask, eye gate).   python tools/dev/test_emotion_teacher_cpu.py
 
 The generator tests need torchdiffeq + timm + transformers (all in the pod's requirements.txt); without them they are
-reported as SKIPPED, never as passed.
+reported as SKIPPED, never as passed. Names of test groups as arguments run only those (e.g. eye_tests training_run).
 """
 from __future__ import annotations
 
@@ -18,6 +18,7 @@ import torch
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "src" / "niloys"))
 from qwen_avatar import emotion_teacher as ET  # noqa: E402
+from qwen_avatar import eye_open as EO  # noqa: E402
 from qwen_avatar import sync_gate as SG  # noqa: E402
 from qwen_avatar import train_emotion as TE  # noqa: E402
 
@@ -77,6 +78,12 @@ def generator_tests(tmp: Path):
           torch.allclose(ET.speak(m, [f[0]], ref, emotions=[3], nfe=3)[0][0], one, atol=1e-4))
 
 
+def write_eyes(folder: Path, masks: dict, ok: bool = True):
+    """masks: name -> bool [6, n] steps -> eyes.npz (per frame) + eyes.json as `eye_open mask` writes them."""
+    np.savez(folder / "eyes.npz", **{k: np.repeat(v, 2, axis=1) for k, v in masks.items()})
+    (folder / "eyes.json").write_text(json.dumps({"pass": ok}))
+
+
 def make_clips(n=6, L=2):
     out, rng = [], np.random.default_rng(0)
     for i in range(n):
@@ -96,6 +103,7 @@ def trainer_tests(tmp: Path):
         i = int(c.name[1:])
         t = np.zeros((6, 40, 2, 32), np.float32) + 10 * np.arange(6)[:, None, None, None]
         np.save(tmp / f"{c.name}.npy", t + np.arange(40)[None, :, None, None] / 100 + i / 1000)
+    write_eyes(tmp, {c.name: np.ones((6, 40), bool) for c in clips})
     TE.attach_teacher(clips, tmp)
     check("3a evaluation motion = the clip's own label row", all(abs(float(c.motion[0, 0, 0]) - 10 * c.emotion) < .1 for c in clips))
     pad = np.zeros(TE.FEAT_DIM, np.float32)
@@ -120,6 +128,144 @@ def trainer_tests(tmp: Path):
     check("3h teacher_fit: lower held-out error wins, unstable or missing never wins",
           TE.select_score({"free_nmse": .2, "ood_stable": True}, "teacher_fit") > TE.select_score({"free_nmse": .4, "ood_stable": True}, "teacher_fit")
           > TE.select_score({"free_nmse": .1, "ood_stable": False}, "teacher_fit") == TE.select_score({}, "teacher_fit"))
+
+
+def blink_tests(tmp: Path):
+    """V8: teacher blink frames never reach the loss, the level offset or the evaluation."""
+    clips, masks, rng = make_clips(), {}, np.random.default_rng(1)
+    for c in clips:                                      # value = 10*label, blink frames = 1000
+        k = np.ones((6, 40), bool)
+        for e in range(6):
+            s = int(rng.integers(0, 20))
+            k[e, s: s + 14] = False
+        t = np.zeros((6, 40, 2, 32), np.float32) + 10 * np.arange(6)[:, None, None, None]
+        t[~k] = 1000
+        np.save(tmp / f"{c.name}.npy", t)
+        masks[c.name] = k
+    for ok in (None, False):
+        if ok is False:
+            write_eyes(tmp, masks, ok=False)
+        try:
+            TE.attach_teacher(make_clips(), tmp)
+            check(f"9a {'failed' if ok is False else 'missing'} eye analysis stops the training", False)
+        except SystemExit as e:
+            check(f"9a {'failed' if ok is False else 'missing'} eye analysis stops the training", "eye_open mask" in str(e))
+    write_eyes(tmp, masks)
+    TE.attach_teacher(clips, tmp)
+    b = TE.EmotionBatcher(clips, 16, 2, 2, np.zeros(TE.FEAT_DIM, np.float32), np.random.default_rng(0), 1)
+    _X, Y, _P, _PV, M, E = b.sample(512)
+    check("9b no blink frame carries loss, the target is untouched elsewhere",
+          bool((Y[~M] == 1000).any()) and np.array_equal(Y[M][:, 0, 0], np.repeat(10.0 * E[:, None], 16, 1)[M]))
+    n = np.bincount(E, minlength=6)
+    check("9c labels stay uniform; every crop keeps open-eye frames", n.min() > 55 and int(M.sum(1).min()) >= 1, f"{n.tolist()}")
+    check("9d expression size without the blinks", np.allclose(np.array(TE.teacher_offsets(clips))[:6, 0], 10 * np.arange(6), atol=1e-3))
+    out = torch.zeros(512, 16, 2, 32) + 10 * torch.from_numpy(E)[:, None, None, None]
+    L = TE.per_sample_losses(out, torch.from_numpy(Y), torch.from_numpy(M))
+    check("9e an adapter with open eyes has zero loss (V7: pulled to the blink average)", all(float(v.max()) < 1e-5 for v in L.values()),
+          str({k: round(float(v.max()), 6) for k, v in L.items()}))
+
+    class Base:
+        motion_mean, motion_std = torch.zeros(32), torch.ones(32)
+
+        def init_state(self, *_a):
+            return None
+
+        def step(self, _x, _st):
+            return torch.zeros(1, 2, 32)
+    from types import SimpleNamespace
+    bias = TE.compute_voice_bias(Base(), TE.neutral_views(clips), SimpleNamespace(context=2, lookahead=2), np.zeros(TE.FEAT_DIM, np.float32),
+                                 "cpu", 12, max_clips=48)
+    check("9f the neutral level offset ignores blinks", float(bias.abs().max()) < 1e-4, f"{float(bias.abs().max()):.4f}")
+
+
+def eye_tests(tmp: Path):
+    """eye_open: detector, mask file, refusals, gate, on an avatar whose eyes are drawn by one motion number."""
+    from qwen_avatar import emotion_data as ED
+    rng = np.random.default_rng(0)
+    skin, eye = np.array([200, 150, 120], np.uint8), np.array([90, 110, 130], np.uint8)
+    lid = rng.standard_normal(32)
+    lid /= np.linalg.norm(lid)
+    open_h = [16, 10, 9, 9, 24, 8]                       # eye height per emotion: squinting emotions are NOT blinks
+
+    def face(h):
+        f = np.tile(skin, (128, 128, 1))
+        f[44: 44 + int(round(h)), 50:70] = eye
+        return f
+    names, truth = [f"k{i}" for i in range(40)], {}
+    for c in names:
+        t, k = np.zeros((6, 60, 2, 32), np.float32), np.zeros((6, 120), bool)
+        for e in range(6):
+            m = 0.3 * rng.standard_normal((120, 32))
+            shut = np.zeros(120, bool)
+            for s in rng.integers(0, 110, (1, 1, 4, 4, 1, 1)[e]):
+                shut[s: s + 10] = True
+            m += (e - m @ lid + 0.02 * rng.standard_normal(120))[:, None] * lid - (12.0 * shut)[:, None] * lid
+            t[e], k[e] = m.reshape(60, 2, 32), shut
+        np.save(tmp / f"{c}.npy", t)
+        truth[c] = k
+
+    def draw(m):
+        a = np.asarray(m) @ lid
+        e = np.clip(np.round(a), 0, 5).astype(int)
+        return np.stack([face(0 if v < -3 else open_h[i]) for v, i in zip(a, e)])
+    thr = EO.eye_threshold(face(16))
+    check("10a visible eye: open > squint > shut = 0", EO.visible_eye(face(16)[None], thr)[0] > EO.visible_eye(face(8)[None], thr)[0] > 0
+          and EO.visible_eye(face(0)[None], thr)[0] == 0)
+    keep = EO._renderer, ED.load_index
+    EO._renderer, ED.load_index = (lambda a, dev: (draw, thr)), (lambda d: {"clips": [{"name": c, "n": 60} for c in names]})
+    argv = ["mask", "--data", str(tmp), "--teacher", str(tmp), "--renderer", "x", "--ref", "x", "--device", "cpu", "--sample_clips", "40"]
+    try:
+        rc = EO.main(argv + ["--per_clip", "12"])
+        rep = json.loads((tmp / "eyes.json").read_text())
+        got = EO.load_eyes(tmp) if rc == 0 else {}
+        g, t = (np.stack([x[c].reshape(6, -1) for c in names]) for x in (got, truth)) if got else (np.zeros(1, bool), np.ones(1, bool))
+        check("10b mask: passes, no shut frame is kept, open frames survive", rc == 0 and float(g[t].mean()) < 0.02 and float(g[~t].mean()) > 0.6 if rc == 0 else False,
+              f"shut kept {g[t].mean():.3f}, open kept {g[~t].mean():.2f}, balanced accuracy {rep['balanced_accuracy']:.3f}")
+        check("10c squinting emotions are not taken for blinks", rep.get("usable_share", {}).get("disgust", 0) > 0.75, str(rep.get("usable_share")))
+        real, open_h[2] = open_h[2], 3                    # a teacher that never opens its sad eyes
+        rc = EO.main(argv + ["--per_clip", "12"])
+        open_h[2] = real
+        check("10d a teacher whose own sad eyes stay shut is refused", rc == 4 and not json.loads((tmp / "eyes.json").read_text())["pass"])
+        shuffled = np.random.default_rng(5)
+        EO._renderer = lambda a, dev: ((lambda m: np.stack([face(h) for h in shuffled.choice([0, 16], len(m))])), thr)
+        rc = EO.main(argv + ["--per_clip", "12"])
+        try:
+            EO.load_eyes(tmp)
+            refused = False
+        except SystemExit:
+            refused = True
+        check("10e eyes that do not follow the motion: exit 4 and no training on it", rc == 4 and refused)
+    finally:
+        EO._renderer, ED.load_index = keep
+    lv = dict(neutral=3.66, happy=2.28, sad=2.28, angry=2.19, surprise=5.28, disgust=1.87)      # approved video, open level
+    v7 = {n: lv[n] * q for n, q in dict(neutral=1.03, happy=1.04, sad=0.08, angry=0.61, surprise=1.07, disgust=1.02).items()}
+    v = EO.verdict(v7, lv)
+    check("10f the real V7 videos: exactly sad and angry fail the eye gate", v["failed"] == ["sad", "angry"] and not v["pass"])
+    check("10g the approved level passes, NaN / missing never does", EO.verdict(lv, lv)["pass"] and not EO.verdict({**lv, "sad": float("nan")}, lv)["pass"]
+          and not EO.verdict({"neutral": 3.0}, lv)["pass"])
+
+
+def eye_gate_run(tmp: Path):
+    """`eye_open gate` through its real code path (models stubbed): labels, exit codes, json."""
+    from qwen_avatar import emotion as EM, features as FE, stage_test_videos as SV
+    lv = {n: 2.0 for n in EO.NAMES}
+    (tmp / "eyes.json").write_text(json.dumps({"open_level": lv}))
+    keep = EM.load_emotion_student, FE.load_mimi_encoder, FE.load_audio, SV.motions_for_clip, EO._renderer, EO.visible_eye
+    order = [TE.NULL_IDX, 0, 1, 2, 3, 4, 5]
+    level = {i: 2.0 for i in order}
+    EM.load_emotion_student = lambda *a, **k: (None, None, {}, {})
+    FE.load_mimi_encoder, FE.load_audio = (lambda *a: None), (lambda w: np.zeros(48_000, np.float32))
+    SV.motions_for_clip = lambda *a, **k: (torch.stack([torch.full((20, 32), level[i]) for i in order]), order, 1.0, 0.0)
+    EO._renderer, EO.visible_eye = (lambda a, dev: ((lambda m: m), 0.0)), (lambda f, thr: f[:, 0])
+    argv = ["gate"] + sum([[f"--{k}", "x"] for k in ("base", "pack", "mimi", "renderer", "ref")], []) + \
+        ["--teacher", str(tmp), "--out", str(tmp / "g.json"), "--wav", "a.wav", "b.wav", "--device", "cpu"]
+    try:
+        ok = EO.main(argv)
+        level[2], level[TE.NULL_IDX] = 0.2, 0.0           # half-shut sad; the original adapter's row must not count as an emotion
+        bad = EO.main(argv)
+        check("10h gate: exit 0 with open eyes, exit 3 naming sad", ok == 0 and bad == 3 and json.loads((tmp / "g.json").read_text())["failed"] == ["sad"])
+    finally:
+        EM.load_emotion_student, FE.load_mimi_encoder, FE.load_audio, SV.motions_for_clip, EO._renderer, EO.visible_eye = keep
 
 
 def gate_tests():
@@ -161,6 +307,7 @@ def training_run(tmp: Path):
     r = subprocess.run(cmd, capture_output=True, text=True, env=env, encoding="utf-8", errors="replace")
     check("5a refuses to train without a finished teacher.json", r.returncode != 0 and "teacher.json" in r.stderr + r.stdout)
     (tea / "teacher.json").write_text("{}")
+    write_eyes(tea, {c["name"]: np.random.default_rng(3).random((6, 30)) > 0.3 for c in clips})
     r = subprocess.run(cmd, capture_output=True, text=True, env=env, encoding="utf-8", errors="replace")
     log = r.stdout + r.stderr
     check("5b trains end to end and writes the pack", r.returncode == 0 and (tmp / "run" / "emotion_adapter.pt").exists(), log[-1500:] if r.returncode else "")
@@ -172,7 +319,7 @@ def training_run(tmp: Path):
     ep = torch.load(tmp / "run" / "emotion_adapter.pt", map_location="cpu", weights_only=False)
     check("5d the pack records the target and the teacher's expression size",
           ep["args"]["target"] == "teacher" and float(torch.as_tensor(ep["offsets"]["peak"])[5].norm()) > 0
-          and "target=teacher (QWEN_EMOTION_V7)" in (tmp / "run" / "train.log").read_text(encoding="utf-8", errors="replace"))
+          and "target=teacher (QWEN_EMOTION_V8)" in (tmp / "run" / "train.log").read_text(encoding="utf-8", errors="replace"))
 
 
 def selection_tests():
@@ -234,18 +381,19 @@ def full_renderer_tests(tmp: Path):
         TR.Teacher = keep
 
 
+def group_tests():
+    check("6 clips are grouped by window count", ET.groups_by_length([60, 200, 74, 51], 2) == [[3, 0], [2], [1]])
+
+
 def main() -> int:
     torch.set_num_threads(2)
-    selection_tests()
-    with tempfile.TemporaryDirectory() as td:
-        for i, f in enumerate((generator_tests, trainer_tests, training_run, full_renderer_tests)):
-            d = Path(td) / str(i)
-            d.mkdir()
-            print(f.__name__)
-            f(d)
-    print("gate_tests")
-    gate_tests()
-    check("6 clips are grouped by window count", ET.groups_by_length([60, 200, 74, 51], 2) == [[3, 0], [2], [1]])
+    plain = (selection_tests, gate_tests, group_tests)
+    groups = {f.__name__: f for f in (*plain, generator_tests, trainer_tests, blink_tests, eye_tests, eye_gate_run, training_run,
+                                      full_renderer_tests)}
+    for name in sys.argv[1:] or groups:
+        print(name)
+        with tempfile.TemporaryDirectory() as td:
+            groups[name](*(() if groups[name] in plain else (Path(td),)))
     bad = [n for n, ok in RES if not ok]
     print(f"\n{len(RES) - len(bad)}/{len(RES)} PASS" + (f"  FAILED: {bad}" if bad else "") + (f"  SKIPPED: {SKIP}" if SKIP else ""))
     return 1 if bad else 0

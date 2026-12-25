@@ -223,14 +223,20 @@ checks = [
     ("05b stops when the old emotion checkpoint is missing or the teacher itself fails the SyncNet check",
      "The old emotion LoRA was not found" in sb and "TEACHER GATE FAILED" in sb),
     ("05b refuses to resume / reuse a run trained with another target",
-     "target=teacher (QWEN_EMOTION_V7)" in sb and "target=joint (QWEN_EMOTION_V6)" in sb),
-    ("the LoRA run is a NEW folder (RUN_NAME emotion_v7)",
-     all(re.search(r'^RUN_NAME\s*=\s*"emotion_v7"', s, re.M) for s in (sa, sb, sc))),
+     "target=teacher (QWEN_EMOTION_V8)" in sb and "target=joint (QWEN_EMOTION_V6)" in sb),
+    ("the LoRA run is a NEW folder (RUN_NAME emotion_v8)",
+     all(re.search(r'^RUN_NAME\s*=\s*"emotion_v8"', s, re.M) for s in (sa, sb, sc))),
     ("default emotion guidance 1.0 in 05a / 05b / 05c (the teacher's own guidance is already in the target)",
      all(re.search(r"^DEFAULT_CFG\s*=\s*1(\.0)?\b", s, re.M) for s in (sa, sb, sc))),
     ("05b blocks the export when an emotion loses lip-sync by SyncNet (0.90 x the original adapter), also when it cannot run",
      "-m qwen_avatar.sync_gate" in sb and bool(re.search(r"^SYNC_MIN_RATIO\s*=\s*0\.90", sb, re.M)) and "if _SYNC_FAIL:" in sb
      and sb.index("-m qwen_avatar.sync_gate") < sb.index("Section 9c") < sb.index("Section 10 · Export")),
+    ("05b finds the teacher's blink frames before the training and stops when that is not reliable",
+     "-m qwen_avatar.eye_open mask" in sb and "EYE ANALYSIS FAILED" in sb
+     and sb.index("-m qwen_avatar.emotion_teacher") < sb.index("-m qwen_avatar.eye_open mask") < sb.index("Section 8 · Start")),
+    ("05b blocks the export when an emotion keeps its eyes half shut, also when the check cannot run",
+     "-m qwen_avatar.eye_open gate" in sb and bool(re.search(r"^EYE_MIN_RATIO\s*=\s*0\.75", sb, re.M)) and "if _EYE_FAIL:" in sb
+     and sb.index("-m qwen_avatar.eye_open gate") < sb.index("Section 9c") < sb.index("Section 10 · Export")),
     ("the loudness / pause-opening rule (MOUTH_HELD) is reported but does not block: the approved videos fail it too",
      bool(re.search(r"^MOUTH_GATE\s*=\s*False", sb, re.M))),
     ("05a runs the T1 data trace; 05b needs it only for targets that learn from the dataset motion",

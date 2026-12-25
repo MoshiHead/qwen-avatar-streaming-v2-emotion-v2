@@ -271,6 +271,16 @@ pair of brows and neutral eyes on surprise, ragged cheeks / jaw / lips on happy 
 the pack, 05b stops on a wrong checkpoint, 05c refuses such a pack, 05b draws with the full stage A renderer (`load_renderer` accepts
 both kinds), and B2's bank uses guidance 1.0 / 1.25. The corrected pack and the new B2 still need a GPU run. Run folder `emotion_v7`.
 
+**Eyes (QWEN_EMOTION_V8, 2026-12-25).** The V7 rerun fixed faces and brows, but sad and angry kept half-shut eyes. Cause: the trained
+motion. The PersonaPlex generator blinks when its noise decides, not when the audio does (eyes shut in 35 % of the sad, 34 % of the angry, 3-16 % of
+the other frames of the approved video), and a regression learns the average of open and shut. Same renderer, original adapter: open eyes,
+so it is not the renderer. Rendering the approved video's own motion, visible eye (open about 2.7): sad mean of all frames 0.59, without the
+blink frames 2.46; angry 1.56 / 2.38. Fix: `qwen_avatar.eye_open mask` (05b Section 7b) renders a sample of teacher frames, fits motion ->
+visible eye, and marks the blink frames; `train_emotion` gives them no loss. No motion is edited, no loss weight changed; the runtime
+keeps adding its blinks. `eye_open gate` (Section 9b3) blocks the export below 0.75 x the teacher's open eye (V7: sad 0.08, angry 0.61,
+others >= 1.02; the approved video's motion through this mask: sad 0.91, angry 0.87). On about 400 real frames of that
+video the detector finds about 90 % of the shut frames and keeps 98 % of the open ones (held out by time). Needs a new 05b training (the teacher motion is reused) and a GPU check. Run folder `emotion_v8`.
+
 **Joint target (QWEN_EMOTION_V6, never trained; `TARGET = "joint"`).** V3-V5 all *composed* the base adapter's neutral
 articulation with an emotion displacement (V4 / V5 only removed more of the displacement's mouth part). The IMTalker motion
 latent does not support that composition. Evidence from the rendered videos (68-point landmarks):

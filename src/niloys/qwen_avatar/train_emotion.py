@@ -14,10 +14,13 @@ The PersonaPlex recipe (train_emotion_lora.ipynb, EMOTION_V5), mapped onto the c
   * audio-swap decorrelation (p=0.3): the audio of a DIFFERENT-emotion clip, the label of this one;
     per-frame losses masked, only the clip-level expression loss (weight 2.0) -> the emotion must
     come from the label, not from the voice (Qwen's TTS voice is not acted)
-  * --target teacher (DEFAULT, QWEN_EMOTION_V7): label rows are distilled per frame from the PersonaPlex emotion
+  * --target teacher (DEFAULT, QWEN_EMOTION_V7 / V8): label rows are distilled per frame from the PersonaPlex emotion
     GENERATOR speaking the same audio under that label (qwen_avatar.emotion_teacher, --teacher DIR) -- the generator whose
     videos keep their lip-sync in every emotion. Every clip carries all six emotions, so the label is drawn at random,
     independent of the voice (no audio swap needed); null rows / open loop as in V3.
+    QWEN_EMOTION_V8: the frames where the generator BLINKS (qwen_avatar.eye_open, TEACHER/eyes.npz) get no loss. Its blinks
+    come from its noise, not from the audio, so a regression learned their average = half-shut eyes (sad / angry of V7);
+    the runtime adds its own blinks.
   * --target joint (QWEN_EMOTION_V6): the PersonaPlex recipe proper -- label rows are trained per frame
     on the dataset's WHOLE emotional motion (expression and its articulation together), null rows on the frozen
     base adapter, audio-swapped rows on the clip-level expression only; open loop like V3 (the context is the
@@ -95,7 +98,7 @@ from qwen_avatar.train import Dist, Prefetcher, _metrics, atomic_torch_save, to_
 # ---------------------------------------------------------------- data
 
 class Clip:
-    __slots__ = ("name", "feats", "motion", "speech", "emotion", "speaker", "n", "teacher")
+    __slots__ = ("name", "feats", "motion", "speech", "emotion", "speaker", "n", "teacher", "open", "ok")
 
 
 def load_clips(data: Path, entries, n_variants: int, log=None) -> list[Clip]:
@@ -117,6 +120,7 @@ def load_clips(data: Path, entries, n_variants: int, log=None) -> list[Clip]:
         c.speech = np.load(sp)[: c.n] if sp.exists() else np.ones(c.n, bool)
         c.emotion = int(e["emotion"])
         c.teacher = None                                    # [6,n,2,32] set by attach_teacher (--target teacher)
+        c.open = c.ok = None                                # [6,n] / [n] bool: no teacher blink there (of the clip's own label)
         c.speaker = e.get("speaker")
         out.append(c)
     if bad and log:
@@ -128,17 +132,20 @@ def attach_teacher(clips, folder, log=None) -> list:
     """--target teacher: clip.teacher [6,n,2,32] = the emotion generator's motion for the clip's audio under every label;
     clip.motion = the row of the clip's own label (the free-run evaluation compares with it)."""
     from qwen_avatar.emotion_teacher import load_teacher
-    out, bad = [], []
+    from qwen_avatar.eye_open import load_eyes
+    eyes, out, bad = load_eyes(folder), [], []
     for c in clips:
         t = load_teacher(folder, c.name, c.n)
-        if t is None:
+        if t is None or c.name not in eyes:
             bad.append(c.name)
             continue
         c.teacher, c.motion = t, t[c.emotion]
+        c.open = eyes[c.name][:, : c.n].all(-1)              # a step trains both of its frames
+        c.ok = c.open[c.emotion]
         out.append(c)
     if bad:
-        raise SystemExit(f"[emotion] {len(bad)} clips have no teacher motion in {folder}, e.g. {bad[:3]}: "
-                         f"run qwen_avatar.emotion_teacher on this data first")
+        raise SystemExit(f"[emotion] {len(bad)} clips have no teacher motion / eye analysis in {folder}, e.g. {bad[:3]}: "
+                         f"run qwen_avatar.emotion_teacher and qwen_avatar.eye_open mask on this data first")
     return out
 
 
@@ -149,6 +156,7 @@ def neutral_views(clips) -> list:
         v = Clip()
         v.name, v.feats, v.speech, v.speaker, v.n = c.name, c.feats, c.speech, c.speaker, c.n
         v.motion, v.emotion, v.teacher = c.teacher[0], 0, None
+        v.open, v.ok = None, c.open[0]
         out.append(v)
     return out
 
@@ -161,11 +169,15 @@ def shift_teacher(clips, bias_raw):
 
 
 def teacher_offsets(clips) -> list:
-    """[7,32] raw expression displacement of the teacher: mean over clips of (label row - neutral row)."""
-    tab = np.zeros((NULL_IDX + 1, 32), np.float64)
+    """[7,32] raw expression displacement of the teacher: mean label row - mean neutral row, blinks excluded."""
+    tab, cnt = np.zeros((NULL_IDX + 1, 32), np.float64), np.zeros((NUM_EMOTIONS, 1))
     for c in clips:
-        tab[:NUM_EMOTIONS] += (c.teacher - c.teacher[:1]).mean((1, 2))
-    return (tab / max(len(clips), 1)).tolist()
+        w = c.open[..., None].astype(np.float64)                                    # [6,n,1]
+        tab[:NUM_EMOTIONS] += (c.teacher.mean(2) * w).sum(1)
+        cnt += w.sum(1)
+    tab[:NUM_EMOTIONS] /= np.maximum(cnt, 1.0)
+    tab[:NUM_EMOTIONS] -= tab[:1].copy()
+    return tab.tolist()
 
 
 class EmotionBatcher:
@@ -198,12 +210,16 @@ class EmotionBatcher:
         M = np.zeros((B, T), bool)
         E = np.zeros((B,), np.int64)
         for b in range(B):
-            c = self.c[int(self.rng.choice(len(self.c), p=self.w))]
-            v = int(self.rng.integers(self.V))
-            if c.n > T and self.rng.random() >= self.p_start0:
-                i0 = int(self.rng.integers(0, c.n - T + 1))
-            else:
-                i0 = 0
+            lab = int(self.rng.integers(NUM_EMOTIONS)) if self.teach else None
+            for _try in range(12):                           # a crop the teacher spends mostly blinking is drawn again
+                c = self.c[int(self.rng.choice(len(self.c), p=self.w))]
+                v = int(self.rng.integers(self.V))
+                if c.n > T and self.rng.random() >= self.p_start0:
+                    i0 = int(self.rng.integers(0, c.n - T + 1))
+                else:
+                    i0 = 0
+                if not self.teach or c.open[lab][i0: i0 + T].mean() >= 0.25:
+                    break
             nv = min(T, c.n - i0)
             lo = i0 - k
             seg = np.asarray(c.feats[v, max(lo, 0): i0 + nv], dtype=np.float32)
@@ -212,7 +228,10 @@ class EmotionBatcher:
             j = np.arange(i0, i0 + T) - L
             M[b] = (j >= 0) & (np.arange(T) < nv)
             jc = np.clip(j, 0, c.n - 1)
-            lab = int(self.rng.integers(NUM_EMOTIONS)) if self.teach else c.emotion
+            if self.teach:
+                M[b] &= c.open[lab][jc]                      # no loss where the teacher blinks (eye_open)
+            else:
+                lab = c.emotion
             mot = c.teacher[lab] if self.teach else c.motion
             Y[b] = mot[jc]
             p = j - 1
@@ -279,7 +298,10 @@ def _clip_free_run(base, c, args, pad_t, device):
     y_n = ((y[j.clamp(0, c.n - 1)] - mm) / ms).unsqueeze(0)                  # [1,n,2,32]
     st = base.init_state(1, device, torch.float32)
     b_out = torch.stack([base.step(x[:, t], st) for t in range(c.n)], 1).float()
-    return b_out, y_n, (j >= 0), j
+    msk = j >= 0
+    if getattr(c, "ok", None) is not None:                                  # teacher target: not where it blinks
+        msk = msk & torch.from_numpy(c.ok).to(device)[j.clamp(0, c.n - 1)]
+    return b_out, y_n, msk, j
 
 
 @torch.no_grad()
@@ -774,7 +796,7 @@ def evaluate(model, clips, args, pad, device, offsets_peak, max_clips=48, probe_
         xs.append(stack_context(f, k, torch.as_tensor(pad, device=device)))
         j = np.arange(c.n) - L
         y = (torch.from_numpy(c.motion[np.clip(j, 0, c.n - 1)]) - model.motion_mean.cpu()) / model.motion_std.cpu()
-        labs.append((y.numpy(), j >= 0))
+        labs.append((y.numpy(), (j >= 0) & (True if c.ok is None else c.ok[np.clip(j, 0, c.n - 1)])))
     if xs:
         fr = free_run_ids(model, xs, [c.emotion for c in sel], device)
         P = np.concatenate([p.numpy()[v] for p, (_y, v) in zip(fr, labs)])
@@ -984,7 +1006,7 @@ def main():
     ap.add_argument("--ss_w", type=float, default=0.5, help="scheduled-sampling pass weight")
     ap.add_argument("--teacher", default="", help="--target teacher: the output folder of qwen_avatar.emotion_teacher")
     ap.add_argument("--target", default="teacher", choices=["teacher", "joint", "residual", "full"],
-                    help="teacher (QWEN_EMOTION_V7, default, open loop): label rows learn the PersonaPlex emotion "
+                    help="teacher (QWEN_EMOTION_V8, default, open loop): label rows learn the PersonaPlex emotion "
                          "generator's motion on the same audio; joint (QWEN_EMOTION_V6, open loop): label rows learn the dataset's whole per-frame "
                          "motion (emotion + its articulation together, the PersonaPlex recipe) from the base adapter's "
                          "free-run context; residual (V2-V5, open loop): emotion = slow displacement added to the "
@@ -1179,9 +1201,10 @@ def main():
         voice_bias = teacher_bias
         loss_mod.residual = {"win": int(args.slow_win), "bias": torch.zeros(64, device=device), "mode": "joint",
                              "off_norm": torch.zeros(NULL_IDX + 1, 64, device=device), "ctx_noise": float(args.ctx_noise)}
-        log(f"target=teacher (QWEN_EMOTION_V7): label rows learn the PersonaPlex emotion generator's per-frame motion on the "
+        log(f"target=teacher (QWEN_EMOTION_V8): label rows learn the PersonaPlex emotion generator's per-frame motion on the "
             f"same audio ({args.teacher}), minus the neutral level offset |bias|={float(teacher_bias.norm()):.3f} "
-            f"(normalized); all six labels on every clip, no audio swap; null rows = the base adapter; open loop. "
+            f"(normalized); all six labels on every clip, no audio swap; the generator's blink frames get no loss "
+            f"(used frames: { {EMOTION_NAMES[e]: round(float(np.mean(np.concatenate([c.open[e] for c in train_clips]))), 2) for e in range(NUM_EMOTIONS)} }); null rows = the base adapter; open loop. "
             f"Teacher expression size (raw norm): "
             f"{ {EMOTION_NAMES[e]: round(float(offsets_peak[e].norm()), 2) for e in range(1, NUM_EMOTIONS)} }")
     if args.target == "joint":

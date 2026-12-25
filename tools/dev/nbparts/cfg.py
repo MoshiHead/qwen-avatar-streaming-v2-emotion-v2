@@ -29,7 +29,8 @@ BASE_ADAPTER_PATH = ""        # or a local final.pt (then the repo fields are ig
 # ---- data + outputs (ONE avatar: the dataset contains a single identity, weights/ref.jpeg is that avatar)
 EMOTION_DATASET_DIR = None    # None = auto: /workspace/emotion_dataset, /workspace/speech2avatar/emotion_dataset, ...
 WORK_DIR  = "/workspace/qwen_emotion"                     # persistent outputs (data, runs, renderers, logs)
-RUN_NAME  = "emotion_v7"                                  # the LoRA run (05b); 05c reads its exported pack.
+RUN_NAME  = "emotion_v8"                                  # the LoRA run (05b); 05c reads its exported pack.
+                              # v8 = v7 without the teacher's blink frames (v7 averaged them: half-shut sad / angry eyes).
                               # v7 = teacher target (QWEN_EMOTION_V7): distilled from the PersonaPlex emotion generator, whose
                               # videos keep their lip-sync in every emotion. v1-v5 added an expression displacement to the
                               # neutral mouth, which breaks the lip-sync (SyncNet: happy 7.5-9.2 -> 4.4)

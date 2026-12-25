@@ -19,7 +19,7 @@ NEED_B += ["scripts/env.sh", "scripts/setup_env.sh", "scripts/prepare_student.sh
           "src/niloys/qwen_avatar/diagnose_emotion.py", "src/niloys/qwen_avatar/reselect_emotion.py",
           "src/niloys/qwen_avatar/inspect_emotion_dims.py", "src/niloys/qwen_avatar/engine.py",
           "src/niloys/student/model.py", "tools/test_question.wav",
-          "src/niloys/qwen_avatar/emotion_teacher.py", "src/niloys/qwen_avatar/sync_gate.py",
+          "src/niloys/qwen_avatar/emotion_teacher.py", "src/niloys/qwen_avatar/eye_open.py", "src/niloys/qwen_avatar/sync_gate.py",
           "src/niloys/qwen_avatar/syncnet_eval.py", "scripts/prepare_emotion_teacher.sh",
           "src/imtalker_emotion/generator/FM.py", "src/imtalker_emotion/generator/FMT.py",
           "src/imtalker_emotion/generator/train_lora.py", "src/imtalker/generator/wav2vec2.py",
@@ -47,7 +47,8 @@ TEACHER_MD = r'''
 ## 7b · Teacher motion: the PersonaPlex emotion generator speaks the training audio
 Downloads the generator's public parts, then writes the motion of **every clip under all six emotions** to `WORK_DIR/teacher_*`
 (resumable). At the end SyncNet scores the teacher itself on held-out clips against the dataset's own motion: a wrong checkpoint
-or setting stops here, before any training.
+or setting stops here, before any training. Then the generator's **blink frames** are found (`eyes.json` / `eyes.npz`: a sample of
+frames is rendered, the visible eye measured, the detector checked on held-out frames), so that the training can skip them.
 '''
 
 TEACHER_CELL = r'''
@@ -75,6 +76,15 @@ if TARGET == "teacher":
         elif rc != 0:
             fail("qwen_avatar.emotion_teacher failed (output above).")
     ok(f"Teacher motion ready: {TEACHER}")
+    # the generator's own blinks must not be learned (their average = half-shut eyes, V7 sad / angry)
+    _eyes = TEACHER / "eyes.json"
+    if not (_eyes.exists() and json.loads(_eyes.read_text()).get("pass") and (TEACHER / "eyes.npz").exists()):
+        rc, _ = psh(f'"$PY" -u -m qwen_avatar.eye_open mask --data {shlex.quote(str(DATA))} --teacher {shlex.quote(str(TEACHER))} '
+                    f'--renderer {shlex.quote(str(FULL))} --ref "$W/ref.jpeg" --device cuda', check=False)
+        if rc != 0:
+            fail("EYE ANALYSIS FAILED (table above): the generator's blinks cannot be separated from its open eyes. Do not train; send me "
+                 f"this output and {_eyes}.")
+    ok(f"Blink frames of the teacher found and excluded from the training: {_eyes}")
 '''
 
 SYNC_CELL = r'''
@@ -105,12 +115,30 @@ else:
     warn(_SYNC_FAIL)
 '''
 
+EYE_CELL = r'''
+header("Section 9b3 · Eye gate: every emotion opens its eyes like the teacher does between blinks")
+_EYE_FAIL = None
+if TEACHER is not None:
+    rc, _ = psh(f'"$PY" -m qwen_avatar.eye_open gate --base {shlex.quote(str(ADAPTER))} --pack {shlex.quote(str(PACK))} '
+                f'--teacher {shlex.quote(str(TEACHER))} --renderer {shlex.quote(str(FULL))} --mimi "$W/mimi.safetensors" --ref "$W/ref.jpeg" '
+                f'--min_ratio {EYE_MIN_RATIO} --out {shlex.quote(str(RUN / "eye_gate.json"))} --device cuda --wav '
+                + " ".join(shlex.quote(str(w)) for w in _wavs[:5]), check=False)
+    if rc == 0:
+        ok("Eye gate passed: open eyes in every emotion (the runtime adds the blinks).")
+    else:
+        _EYE_FAIL = ("Eye gate FAILED (half-shut eyes, table above)" if rc == 3 else
+                     "Eye gate could not run (output above)") + ": this pack must not go to 05c."
+        warn(_EYE_FAIL)
+'''
+
 GATE_VERDICT = r'''
 header("Section 9c · Stability gate verdict")
 if globals().get("_GATE_FAIL"):
     fail(_GATE_FAIL)
 if _SYNC_FAIL:
     (warn if SMOKE_TEST else fail)(_SYNC_FAIL + " Send me train.log, sync_gate.json and the test videos.")
+if _EYE_FAIL:
+    (warn if SMOKE_TEST else fail)(_EYE_FAIL + " Send me train.log, eye_gate.json, eyes.json and the test videos.")
 # optional loudness-based mouth gate (off by default, see MOUTH_GATE)
 _tr = WORK / "test_reports" / "05b_emotion_lora" / "metrics" / "metrics.json"
 if MOUTH_GATE and _tr.exists():
@@ -167,7 +195,7 @@ def build():
     cells += [("markdown", TEACHER_MD), ("code", TEACHER_CELL)]
     cells += [L5[13], repl(L5[14]), L5[15], L5[16]]                      # train / monitor / wait
     cells += [L5[17], repl(L5[18]),                                           # evaluate (stability gate verdict is deferred)
-              ("markdown", TEST_MD_B), ("code", build_cell("05b")), ("code", SYNC_CELL), ("code", GATE_VERDICT),   # automatic test videos + analysis
+              ("markdown", TEST_MD_B), ("code", build_cell("05b")), ("code", SYNC_CELL), ("code", EYE_CELL), ("code", GATE_VERDICT),   # automatic test videos + analysis
               L5[19], repl(L5[20])]                                       # export
     return cells
 

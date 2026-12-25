@@ -31,7 +31,7 @@ So the proven recipe is **mapped onto the causal student** (`src/niloys/qwen_ava
 the pipeline to reuse. (V3-V5 therefore kept the dataset voice out of the target, `TARGET = "residual"`: base
 articulation + a slow expression displacement. That composition does not render as emotional talking -- mouth open
 in the pauses, sad lips pressed -- so QWEN_EMOTION_V6 trains the emotion rows on the data's whole emotional motion,
-`TARGET = "joint"`. The default is now `TARGET = "teacher"`, QWEN_EMOTION_V7: the PersonaPlex emotion generator's motion.) Stability is
+`TARGET = "joint"`. The default is now `TARGET = "teacher"`, QWEN_EMOTION_V8: the PersonaPlex emotion generator's motion.) Stability is
 structural, not tuned: at runtime **only the frozen base adapter's own (null) trajectory is fed back**,
 so the emotion row is open loop and an emotion error can never accumulate through the residual head
 (this is what broke the V1/V2 packs: the emotion row fed on its own output and diverged, e.g.
@@ -108,7 +108,7 @@ FREEZE_RES_HEAD = False       # exclude head_res from LoRA. NOT needed with the 
 LR            = 1e-4          # LoRA
 LR_EMOTION    = 2e-4          # emotion conditioner (x2, as PersonaPlex)
 CFG_DROP      = 0.2           # null-emotion dropout (classifier-free guidance)
-TARGET        = "teacher"     # "teacher" (default, QWEN_EMOTION_V7: the PersonaPlex emotion generator) | "joint" (QWEN_EMOTION_V6: the data's whole emotional motion, open loop) |
+TARGET        = "teacher"     # "teacher" (default, QWEN_EMOTION_V8: the PersonaPlex emotion generator) | "joint" (QWEN_EMOTION_V6: the data's whole emotional motion, open loop) |
                               # "residual" (V3-V5: base articulation + slow displacement) | "full" (legacy closed loop)
 SLOW_WIN      = 12            # expression (slow) window in steps (~1 s)
 P_SWAP        = 0.5           # audio-swap decorrelation (with residual targets any audio fits any label)
@@ -254,11 +254,12 @@ if RESTART and RUN.exists() and not job_running("train_emotion"):
     shutil.rmtree(RUN)
     info(f"RESTART: removed {RUN}")
 # a run folder trained with ANOTHER target must never be resumed or reused. Every run writes its target line at start-up:
-# "target=teacher (QWEN_EMOTION_V7)" (the default), "target=joint (QWEN_EMOTION_V6)" or, for the residual family, the V4 / V5 projection lines.
+# "target=teacher (QWEN_EMOTION_V8)" (the default), "target=joint (QWEN_EMOTION_V6)" or, for the residual family, the V4 / V5 projection lines.
 _log = RUN / "train.log"
 if TARGET == "teacher" and _log.exists() and not job_running("train_emotion"):
-    if "target=teacher (QWEN_EMOTION_V7)" not in _log.read_text(errors="replace"):
-        fail(f"{RUN} was trained with another target. Use a new RUN_NAME (default emotion_v7) or RESTART = True.")
+    if "target=teacher (QWEN_EMOTION_V8)" not in _log.read_text(errors="replace"):
+        fail(f"{RUN} was trained with another target, or with the teacher's blinks (V7: half-shut sad / angry eyes). "
+             "Use a new RUN_NAME (default emotion_v8) or RESTART = True.")
 if TARGET == "joint" and _log.exists() and not job_running("train_emotion"):
     if "target=joint (QWEN_EMOTION_V6)" not in _log.read_text(errors="replace"):
         fail(f"{RUN} was trained with the OLD residual target (QWEN_EMOTION_V3-V5: base articulation + an expression "
