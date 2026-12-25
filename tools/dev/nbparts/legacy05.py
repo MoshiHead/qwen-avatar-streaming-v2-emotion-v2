@@ -31,7 +31,7 @@ So the proven recipe is **mapped onto the causal student** (`src/niloys/qwen_ava
 the pipeline to reuse. (V3-V5 therefore kept the dataset voice out of the target, `TARGET = "residual"`: base
 articulation + a slow expression displacement. That composition does not render as emotional talking -- mouth open
 in the pauses, sad lips pressed -- so QWEN_EMOTION_V6 trains the emotion rows on the data's whole emotional motion,
-`TARGET = "joint"`, the default; the audio swap keeps the label, not the voice, in charge of the expression.) Stability is
+`TARGET = "joint"`. The default is now `TARGET = "teacher"`, QWEN_EMOTION_V7: the PersonaPlex emotion generator's motion.) Stability is
 structural, not tuned: at runtime **only the frozen base adapter's own (null) trajectory is fed back**,
 so the emotion row is open loop and an emotion error can never accumulate through the residual head
 (this is what broke the V1/V2 packs: the emotion row fed on its own output and diverged, e.g.
@@ -108,7 +108,7 @@ FREEZE_RES_HEAD = False       # exclude head_res from LoRA. NOT needed with the 
 LR            = 1e-4          # LoRA
 LR_EMOTION    = 2e-4          # emotion conditioner (x2, as PersonaPlex)
 CFG_DROP      = 0.2           # null-emotion dropout (classifier-free guidance)
-TARGET        = "joint"       # "joint" (default, QWEN_EMOTION_V6: the data's whole emotional motion, open loop) |
+TARGET        = "teacher"     # "teacher" (default, QWEN_EMOTION_V7: the PersonaPlex emotion generator) | "joint" (QWEN_EMOTION_V6: the data's whole emotional motion, open loop) |
                               # "residual" (V3-V5: base articulation + slow displacement) | "full" (legacy closed loop)
 SLOW_WIN      = 12            # expression (slow) window in steps (~1 s)
 P_SWAP        = 0.5           # audio-swap decorrelation (with residual targets any audio fits any label)
@@ -254,8 +254,11 @@ if RESTART and RUN.exists() and not job_running("train_emotion"):
     shutil.rmtree(RUN)
     info(f"RESTART: removed {RUN}")
 # a run folder trained with ANOTHER target must never be resumed or reused. Every run writes its target line at start-up:
-# "target=joint (QWEN_EMOTION_V6)" (the default) or, for the residual family, the V4 / V5 projection lines.
+# "target=teacher (QWEN_EMOTION_V7)" (the default), "target=joint (QWEN_EMOTION_V6)" or, for the residual family, the V4 / V5 projection lines.
 _log = RUN / "train.log"
+if TARGET == "teacher" and _log.exists() and not job_running("train_emotion"):
+    if "target=teacher (QWEN_EMOTION_V7)" not in _log.read_text(errors="replace"):
+        fail(f"{RUN} was trained with another target. Use a new RUN_NAME (default emotion_v7) or RESTART = True.")
 if TARGET == "joint" and _log.exists() and not job_running("train_emotion"):
     if "target=joint (QWEN_EMOTION_V6)" not in _log.read_text(errors="replace"):
         fail(f"{RUN} was trained with the OLD residual target (QWEN_EMOTION_V3-V5: base articulation + an expression "
@@ -265,15 +268,15 @@ if TARGET == "residual" and float(ARTIC_VAR) > 0 and _log.exists() and not job_r
     if "articulation subspace (QWEN_EMOTION_V4)" not in _lt or (APERTURE and "lip aperture (QWEN_EMOTION_V5)" not in _lt):
         fail(f"{RUN} was trained WITHOUT the current mouth-preserving target (QWEN_EMOTION_V4 articulation + V5 lip "
              f"aperture): its packs hold the lips open / pressed. Use a new RUN_NAME (default emotion_v5) or RESTART = True.")
-# T1: the 05a data trace must have run on THIS data and must not have found the training motion itself broken
+# T1: targets that learn from the DATASET motion need the 05a data trace; the teacher target only uses the dataset audio
 _tr = DATA.parent / "trace_05a" / "trace_report.json"
-if not job_running("train_emotion"):
+if TARGET != "teacher" and not job_running("train_emotion"):
     if not _tr.exists():
         (warn if TRACE_OVERRIDE else fail)(f"No 05a data trace ({_tr}). Run notebook 05a Stage A6 first: it measures whether "
             "the motion this LoRA learns from still carries the real mouth (video -> raw -> retarget). TRACE_OVERRIDE = True skips this.")
     else:
         _v = json.loads(_tr.read_text())["verdict"]
-        if _v.get("earliest") in ("dataset", "latent", "retarget"):
+        if _v.get("earliest") in ("latent", "retarget"):
             (warn if TRACE_OVERRIDE else fail)(f"The 05a data trace found the training motion broken at the "
                 f"'{_v['earliest']}' link: " + " | ".join(_v["findings"][:3]) + " -- training on it reproduces that mouth. "
                 "Fix 05a first (see trace_report.md); TRACE_OVERRIDE = True trains anyway.")
@@ -283,7 +286,8 @@ RUN.mkdir(parents=True, exist_ok=True)
 args = (f"--data {shlex.quote(str(DATA))} --base {shlex.quote(str(ADAPTER))} --out {shlex.quote(str(RUN))} "
         f"--steps {STEPS} --warmup {WARMUP} --batch {BATCH} --crop {CROP} --rank {LORA_RANK} --alpha {LORA_ALPHA} "
         + ("--freeze_res_head " if FREEZE_RES_HEAD else "") +
-        f"--lr {LR} --lr_emotion {LR_EMOTION} --cfg_drop {CFG_DROP} --target {TARGET} --slow_win {SLOW_WIN} "
+        f"--lr {LR} --lr_emotion {LR_EMOTION} --cfg_drop {CFG_DROP} --target {TARGET} " + (f"--teacher {shlex.quote(str(TEACHER))} " if TARGET == "teacher" else "") +
+        f"--slow_win {SLOW_WIN} "
         f"--artic_var {ARTIC_VAR} --artic_max_rank {ARTIC_MAX_RANK} --artic_keep {ARTIC_KEEP} --artic_hp {ARTIC_HP} "
         + (f"--aperture_renderer {shlex.quote(str(EARLY))} " if APERTURE else "") +
         f"--p_swap {P_SWAP} --w_swap {W_SWAP} "
@@ -333,7 +337,7 @@ if rc is not None:
         print(log_tail(LOGS / "train_emotion.log", 40))
         fail(f"Training ended with exit code {rc} (log above). Re-run Section 8 to resume.")
     ok(f"Training finished: {RUN / 'emotion_adapter.pt'}")
-    for _pat in (r"target=joint", r"articulation subspace", r"lip aperture"):
+    for _pat in (r"target=teacher", r"target=joint", r"articulation subspace", r"lip aperture"):
         _art = last_match(RUN / "train.log", _pat)
         if _art:
             info("target: " + _art.split("[emotion] ", 1)[-1][:1200])

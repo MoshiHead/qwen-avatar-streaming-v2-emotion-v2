@@ -100,13 +100,14 @@ def main() -> int:
     vid = junk()
     s = T.summarize(scenario("sad", video=vid, raw=noisy(vid), retarget=noisy(vid), composed=noisy(vid)))
     v = T.verdict(s)
-    check("3a earliest = dataset", v["earliest"] == "dataset", str(v["findings"][:1]))
+    check("3a weak loudness proxy = a note, never a broken link", v["earliest"] is None and "Loudness is a weak proxy" in v["findings"][0],
+          str(v["findings"][:1]))
 
     print("4 · video shifted by 4 frames against its audio (alignment)")
     late = np.roll(TRUE_OPEN, 4)
     s = T.summarize(scenario("angry", video=late, raw=noisy(late), retarget=noisy(late), composed=noisy(late)))
     v = T.verdict(s)
-    check("4a misalignment -> dataset", v["first_break"]["angry"] == "dataset",
+    check("4a lag against the loudness -> note only", v["first_break"]["angry"] is None and "note" in v["findings"][0],
           f"lag {s['angry']['video']['audio_lag']:+.1f}")
 
     print("5 · raw latents lose the mouth (encoder / renderer)")

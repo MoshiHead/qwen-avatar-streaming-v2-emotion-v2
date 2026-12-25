@@ -15,9 +15,9 @@ FREEZE_RES_HEAD = False       # the emotion row is never fed back (open loop), s
 LR            = 1e-4          # LoRA
 LR_EMOTION    = 2e-4          # emotion conditioner (x2, as PersonaPlex)
 CFG_DROP      = 0.2           # null-emotion dropout (classifier-free guidance)
-TARGET        = "joint"       # QWEN_EMOTION_V6: the emotion rows learn the dataset's WHOLE per-frame motion (expression AND its
-                              # articulation together: the PersonaPlex recipe), from the base adapter's free-run context (open
-                              # loop). "residual" (V3-V5) composed the base's neutral articulation with an expression displacement:
+TARGET        = "teacher"     # QWEN_EMOTION_V7: the emotion rows learn the PersonaPlex emotion generator's motion on the same audio
+                              # (Section 7b writes it), from the base adapter's free-run context (open loop).
+                              # "joint" (V6) learns the dataset's own motion instead. "residual" (V3-V5) composed the base's neutral articulation with an expression displacement:
                               # mouth open in the pauses (happy / surprise / disgust) or pressed (sad), lips looking fixed.
 SLOW_WIN      = 12            # voice-bias window in steps (~1 s); the expression window of the residual target
 ARTIC_VAR     = 0.0           # residual target only (QWEN_EMOTION_V4 articulation projection); ignored by "joint"
@@ -25,8 +25,10 @@ ARTIC_MAX_RANK = 3
 ARTIC_KEEP    = 0.0
 ARTIC_HP      = 5
 APERTURE      = False         # residual target only (QWEN_EMOTION_V5 rendered lip-gap projection); ignored by "joint"
-MOUTH_GATE    = True          # gate verdict after the stage test: a 'mouth held' (>= medium) or HIGH 'lip-sync worse' stage-test issue blocks the export
-P_SWAP        = 0.5           # audio-swap decorrelation
+MOUTH_GATE    = False         # True: also block the export on the stage test's loudness rules (MOUTH_HELD / LIP_REG). Off, because
+                              # the approved PersonaPlex videos fail them as well (mouth open in the pauses, d' -0.8..0.0, loudness
+                              # corr 0.16-0.24) while SyncNet and the eye call them good. The SyncNet gate decides; these are reported.
+P_SWAP        = 0.5           # audio-swap decorrelation (joint / residual; the teacher target has every label on every clip)
 W_SWAP        = 2.0
 W_EXPR        = 1.0           # clip-level expression loss (label rows; audio-swapped rows use W_SWAP)
 P_NEUTRAL_CTX = 0.5           # emotional samples start from a neutral motion context
@@ -37,13 +39,22 @@ PREVIEW_OFFSET = 0.0          # diagnostic only: one extra grid with this additi
                               # Any value > 0 stacks on a LoRA that already reaches 1.1-1.2x the data's expression.
 AMP_SWEEP_CFGS = ""           # e.g. "1.5,3": amplitude sweep (clamp OFF) in Section 9; "" = skip
 AMP_SWEEP_OFFSETS = ""
-SELECT_BY     = "stable_score"  # best checkpoint: test-voice probe gated by stability + lip-sync
+SELECT_BY     = "teacher_fit"  # best checkpoint: held-out free-running error against the teacher, gated by raw-motion stability
+                              # ("stable_score" for the joint / residual targets)
+# ---- the teacher = the emotion LoRA of train_emotion_lora.ipynb whose videos you approved (grid_p0_o0_ecfg4)
+TEACHER_CKPT  = None          # None = look for EMOTION_CKPT_NAMES below; or the full path of emotion_adapter_final.pt / best.ckpt
+EMOTION_CKPT_NAMES = ("/workspace/emotion_teacher/emotion_adapter_final.pt", "/workspace/emotion_teacher/best.ckpt",
+                      "/workspace/emotion_exps/emotion_lora_v3/checkpoints/best.ckpt",
+                      "/workspace/emotion_exps/emotion_lora_v3/emotion_adapter_final.pt")
+TEACHER_A_CFG, TEACHER_E_CFG, TEACHER_NFE = 3.0, 4.0, 10      # exactly the approved videos: audio cfg 3, emotion cfg 4, no offset
+SYNC_MIN_RATIO = 0.90         # SyncNet gate: every emotion keeps >= 90 % of the reference LSE-C (approved videos: >= 0.99 of
+                              # their neutral; rejected v5: happy 0.75, disgust 0.84, sad 0.85)
 RESELECT_PACKS = True         # after training: re-score every packs/stepNNNNNN.pt with the CURRENT metrics, apply the best
 EVAL_EVERY    = 500
 GRID_EVERY    = 2000          # render a 2x3 emotion grid every N steps (0 = only at the end)
 NUM_GPUS      = 1             # >1: torchrun DDP on the visible GPUs
-TRACE_OVERRIDE = False        # True: train even though the 05a data trace (Stage A6, trace_05a/trace_report.json) is
-                              # missing or found the training data itself broken (dataset / latent / retarget link)
+TRACE_OVERRIDE = False        # joint / residual targets only: True = train even though the 05a data trace (Stage A6) is
+                              # missing or found the training motion broken (latent / retarget link)
 RESTART       = False         # True: delete the run folder and start from scratch (default: resume)
 
 @@LORA_TEST_BLOCK@@
@@ -71,12 +82,15 @@ avatar's data and evaluates it **through the gated B1 renderer** from 05a (so an
 would have flattened is judged fairly). `RETARGET = "mean"`, `EARLY_STOP = 0`, all 12 000 steps; every evaluation
 keeps a pack, and `reselect_emotion` afterwards picks the best by the stability-gated test-voice score.
 
-**Training target (QWEN_EMOTION_V6, `TARGET = "joint"`).** The emotion rows are trained per frame on the dataset's real
-emotional motion (expression and its articulation together), exactly like the PersonaPlex emotion LoRA that produced
-natural emotional talking; the null row stays the original adapter and the context is the base adapter's own free run
-(open loop, stable). Runs V3-V5 instead added an expression displacement to the base adapter's neutral articulation, which
-the IMTalker motion latent does not support (mouth open in the pauses, sad lips pressed, "fixed" lips). The Section 9c
-mouth gate checks the rendered video: the mouth must rest in the speech pauses and still tell speech from silence.
+**Training target (QWEN_EMOTION_V7, `TARGET = "teacher"`).** The emotion rows are distilled from the PersonaPlex emotion
+generator (`train_emotion_lora.ipynb`, audio guidance 3, emotion guidance 4, no offset), the model whose videos lip-sync well
+in every emotion. Section 7b lets it speak every training clip under all six emotions; the LoRA learns that motion frame by
+frame. The null row stays the original adapter and the context is the base adapter's own free run (open loop, stable). Runs
+V3-V5 added an expression displacement to the neutral mouth instead, and that addition is what broke the lip-sync. The
+**SyncNet gate** (Section 9c) blocks the export when any emotion loses lip-sync against the original adapter.
+
+**Requires the old emotion checkpoint** (`emotion_adapter_final.pt` or `checkpoints/best.ckpt` of `emotion_lora_v3`): set
+`TEACHER_CKPT` or put it in `/workspace/emotion_teacher/`.
 
 **Requires** (from 05a): `data/` and the stage A teacher gate and the stage B1 gate **passed**
 (`renderer_ft/teacher_gate.json`, `renderer_early/gate.json`, `renderer_early/renderer_early.pt`). This notebook stops

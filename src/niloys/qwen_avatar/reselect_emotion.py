@@ -56,7 +56,7 @@ def main() -> int:
     ap.add_argument("--run", required=True, help="training output folder (contains packs/ or last.pt)")
     ap.add_argument("--test_wav", required=True, help="the streaming-voice test wav")
     ap.add_argument("--mimi", required=True, help="weights/mimi.safetensors")
-    ap.add_argument("--select_by", default="stable_score", choices=["stable_score", "probe_cos", "val_loss"])
+    ap.add_argument("--select_by", default="stable_score", choices=["stable_score", "teacher_fit", "probe_cos", "val_loss"])
     ap.add_argument("--default_cfg", type=float, default=0.0,
                     help="guidance for the evaluation (0 = each pack's stored default)")
     ap.add_argument("--motion_clamp", type=float, default=0.0,

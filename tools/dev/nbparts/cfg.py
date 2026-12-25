@@ -29,9 +29,10 @@ BASE_ADAPTER_PATH = ""        # or a local final.pt (then the repo fields are ig
 # ---- data + outputs (ONE avatar: the dataset contains a single identity, weights/ref.jpeg is that avatar)
 EMOTION_DATASET_DIR = None    # None = auto: /workspace/emotion_dataset, /workspace/speech2avatar/emotion_dataset, ...
 WORK_DIR  = "/workspace/qwen_emotion"                     # persistent outputs (data, runs, renderers, logs)
-RUN_NAME  = "emotion_v6"                                  # the LoRA run (05b); 05c reads its exported pack.
-                              # v6 = joint target (QWEN_EMOTION_V6: the data's own emotional articulation). v1-v5 composed
-                              # the base's neutral articulation with an expression displacement (mouth open in pauses / pressed)
+RUN_NAME  = "emotion_v7"                                  # the LoRA run (05b); 05c reads its exported pack.
+                              # v7 = teacher target (QWEN_EMOTION_V7): distilled from the PersonaPlex emotion generator, whose
+                              # videos keep their lip-sync in every emotion. v1-v5 added an expression displacement to the
+                              # neutral mouth, which breaks the lip-sync (SyncNet: happy 7.5-9.2 -> 4.4)
 TEST_WAV  = None              # test speech for the grids / videos; None = the project's tools/test_question.wav
                               # (best: a NEUTRAL Aiden/Qwen-TTS clause, the voice the avatar will hear)
 TRAIN_GPU   = "auto"
@@ -50,8 +51,8 @@ DEFAULT_OFFSET = 0.0          # RUNTIME display offset stored in the pack (05b) 
                               # ~2.2x -> distorted happy / surprise / disgust, mouth held open, lip movement ~0.5x.
 RENDER_TEST_OFFSET = 1.0      # renderer CAPABILITY tests (05a stage test, B1 gate): talking + this x the data's peak
                               # expression, i.e. the real expression size (not a runtime setting)
-DEFAULT_CFG    = 1.0          # emotion guidance stored in the pack (runtime default). joint target (V6): 1.0 = the emotion row
-                              # itself = the data's emotional motion; > 1 also exaggerates the articulation difference to the
+DEFAULT_CFG    = 1.0          # emotion guidance stored in the pack (runtime default). teacher target (V7): 1.0 = the emotion row
+                              # itself = the teacher's motion (its own emotion guidance 4 is already in it); > 1 also exaggerates the articulation difference to the
                               # base adapter. Section 9 renders cfg 1 / 1.5 / 2 grids to compare (05b v1-v5 residual packs: 1.5)
 MOTION_CLAMP   = 35.0         # runtime safety clamp on NORMALIZED motion stored in the pack (0 = off). 16 (old) clipped the
                               # happy / surprise / disgust peaks (normalized 19-32) although their RAW motion is inside the

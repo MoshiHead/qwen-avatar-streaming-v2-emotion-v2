@@ -127,7 +127,7 @@ def summarize(clips: list) -> dict:
 def verdict(summary: dict, th: dict = TH) -> dict:
     """Walk video -> raw -> retarget -> composed per emotion; the first link that loses the mouth is the root cause.
     -> {"first_break": {group: link | None}, "findings": [str], "earliest": link | None}"""
-    order = ["dataset", "latent", "retarget", "composition"]
+    order = ["latent", "retarget", "composition"]
     first, findings = {}, []
     for g, row in summary.items():
         if g == "all":
@@ -136,10 +136,11 @@ def verdict(summary: dict, th: dict = TH) -> dict:
         v = row.get("video")
         if v and v["n"] >= th["min_clips"]:
             if not (v["audio_hp"] >= th["video_min_hp"]) or abs(v["audio_lag"]) > th["video_max_lag"]:
-                brk = "dataset"
-                findings.append(f"[{g}] DATASET: the original video's mouth follows its own audio only {v['audio_hp']:.2f} "
-                                f"(hp corr) at lag {v['audio_lag']:+.1f} frames: the data itself (or its audio/video "
-                                f"alignment) is weak - no model trained on it can lip-sync better")
+                # NOT a break: loudness is a bad lip-sync judge for emotional speech. The first version called this
+                # "dataset", but SyncNet scores the same videos as well as the adapter (happy LSE-C 8.3 vs 8.4).
+                findings.append(f"[{g}] note: the dataset video's mouth follows the LOUDNESS of its audio {v['audio_hp']:.2f} "
+                                f"(hp corr) at lag {v['audio_lag']:+.1f} frames. Loudness is a weak proxy for emotional "
+                                f"speech; judge the data's lip-sync with SyncNet (qwen_avatar.syncnet_eval) or by eye")
         r = row.get("raw")
         if brk is None and r and "open_corr" in r:
             if not (r["open_corr"] >= th["repro_min_corr"]):
@@ -201,7 +202,7 @@ def report_markdown(rep: dict) -> str:
                      f"{f(r['audio_hp'])} | {f(r['audio_lag'], 1)} | {f(r['dprime'])} |")
     L += ["", "## Verdict", "", f"**Earliest broken link:** `{v['earliest']}`", ""]
     L += [f"- {x}" for x in v["findings"]]
-    L += ["", "Links: `dataset` (the video itself / its audio alignment) -> `latent` (motion encoder + renderer) -> "
+    L += ["", "Links: `latent` (motion encoder + renderer) -> "
           "`retarget` (05a Section 7 data prep) -> `composition` (adapter + offset, the 05a test videos).",
           "", "Proxies: landmarks see lip geometry, not teeth or visemes. Watch the trace videos next to these numbers."]
     return "\n".join(L) + "\n"

@@ -74,8 +74,10 @@ KB = {
                     "is not additive in expression x articulation. Velocity correlation and amplitude ratios cannot see it.",
                     "A wider mouth while SPEAKING is not this issue: MEAD's surprise / happy speech is more open, and the joint "
                     "target learns it together with the closures."],
-                   ["Train 05b with the joint target (TARGET = 'joint', QWEN_EMOTION_V6: train_emotion --target joint, log "
-                    "line 'target=joint (QWEN_EMOTION_V6)'): the emotion rows learn the data's own emotional articulation.",
+                   ["First check sync_gate.json (SyncNet) and the video: this rule uses loudness, and the approved PersonaPlex "
+                    "emotion videos trigger it too. It matters only when SyncNet also drops.",
+                    "Train 05b with the teacher target (TARGET = 'teacher', QWEN_EMOTION_V7): the emotion rows learn the "
+                    "PersonaPlex emotion generator's own articulation.",
                     "Never compensate with a smaller guidance, clamp or display offset: they shrink the whole expression, and an "
                     "added offset is exactly the composition that breaks the mouth (05a: base motion + sad offset, lip-sync "
                     "0.34 -> 0.17 on both renderers)."]),

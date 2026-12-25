@@ -243,7 +243,29 @@ lip-gap shift per emotion for the V3 / V4 / V5 targets. New check `test_emotion`
 the base's std); 05b's **mouth gate** (Section 9c) blocks the export on any stage-test `MOUTH_HELD` (≥ medium) or high
 `LIP_REG`. Run folder `RUN_NAME = "emotion_v5"`.
 
-**Joint target (QWEN_EMOTION_V6, the default; supersedes V3-V5).** V3-V5 all *composed* the base adapter's neutral
+**Teacher target (QWEN_EMOTION_V7, the default; supersedes V3-V6).** The emotion rows are distilled from the PersonaPlex emotion
+generator (`train_emotion_lora.ipynb`: base generator + live style LoRA + emotion LoRA, audio guidance 3, emotion guidance 4, no
+offset), whose videos the user approved. `qwen_avatar.emotion_teacher` (05b Section 7b) writes its motion for every training clip
+under all six emotions; `train_emotion --target teacher` learns it frame by frame (minus one constant level offset, so the
+teacher's neutral rests where the base adapter rests). The label is independent of the voice, so no audio swap is needed. The null
+row, the open loop and the runtime are unchanged. The vendored generator is `src/imtalker_emotion/` (the notebook's patches,
+verbatim).
+
+*Why.* Lip-sync was judged by loudness (landmark opening vs the audio envelope, pause opening, d'). That judge is wrong for
+emotional speech: the approved videos fail it (corr 0.16-0.24, d' -0.8..0.0, mouth open in the pauses). SyncNet LSE-C (higher = better) agrees with the eye:
+
+| source | neutral | happy | sad | angry | surprise | disgust |
+|---|---|---|---|---|---|---|
+| approved PersonaPlex video (20 s) | 9.5 | 9.6 | 10.1 | 10.1 | 9.4 | 9.5 |
+| 05b v5, cfg 1.5 (12 s) | 7.9 | 5.9 | 6.7 | 7.5 | 8.0 | 6.6 |
+| 05b v4, cfg 1.5 (12 s) | 7.9 | 5.5 | 6.9 | 7.5 | 7.6 | 4.8 |
+
+On the two traced happy clips the dataset video scores 8.1 / 8.6, the adapter 9.2 / 7.5 and adapter + offset 4.4 / 4.4: the data is
+fine, the added displacement breaks the sync. So 05b's export gate is `qwen_avatar.sync_gate` (every emotion >= 0.90 x the original
+adapter on the same audio); `MOUTH_HELD` / `LIP_REG` are reported only, and `trace_05a` no longer calls the dataset broken.
+Not yet validated on a GPU run. Run folder `emotion_v7`.
+
+**Joint target (QWEN_EMOTION_V6, never trained; `TARGET = "joint"`).** V3-V5 all *composed* the base adapter's neutral
 articulation with an emotion displacement (V4 / V5 only removed more of the displacement's mouth part). The IMTalker motion
 latent does not support that composition. Evidence from the rendered videos (68-point landmarks):
 - **05a stage test:** the existing adapter's motion plus the constant sad data offset gives landmark lip-sync 0.34 → 0.17

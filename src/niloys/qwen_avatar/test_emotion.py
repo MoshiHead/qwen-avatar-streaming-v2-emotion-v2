@@ -403,8 +403,14 @@ def main():
         check("9a stable on the test voice (raw motion within the renderer-safe limit)",
               math.isfinite(raw_max) and raw_max <= raw_limit,
               f"raw max|motion|={raw_max:.2f} (limit {raw_limit:.1f})")
-        check("9b lip-sync preserved on the test voice", _mean(lips) >= 0.6,
-              f"vel corr={_mean(lips):.3f}")
+        if (ep.get("args") or {}).get("target") == "teacher":
+            # QWEN_EMOTION_V7: the teacher articulates in its own (emotional) way, so agreement with the BASE adapter's
+            # mouth is not the lip-sync criterion; qwen_avatar.sync_gate (SyncNet vs the audio) is, and it blocks the export
+            print(f"  [info] 9b vel corr with the original adapter {_mean(lips):.3f} (not gated for a --target teacher "
+                  f"pack: lip-sync is judged against the AUDIO by qwen_avatar.sync_gate)")
+        else:
+            check("9b lip-sync preserved on the test voice", _mean(lips) >= 0.6,
+                  f"vel corr={_mean(lips):.3f}")
         ok_off = {e: float(peak[e].norm()) for e in range(1, 6) if float(peak[e].norm()) > 1e-6}
         if ok_off:
             ratio = max(dsp[e] / ok_off[e] for e in ok_off)
@@ -439,11 +445,11 @@ def main():
             sh = {EMOTION_NAMES[e]: round(v, 3) for e, v in sh.items()}
             print(f"  [info] articulation-subspace shift per emotion at cfg {dcfg:g} (x the original's spread; "
                   f"> {ARTIC_SHIFT_MAX:g} = mouth held open/closed, the base closures are lost): {json.dumps(sh)}")
-            if (ep.get("args") or {}).get("target") == "joint":
+            if (ep.get("args") or {}).get("target") in ("joint", "teacher"):
                 # QWEN_EMOTION_V6: the joint target learns the data's own mouth (MEAD surprise / happy speech IS more
                 # open); a level shift is expected here. Closures are judged on the rendered video instead (stage test
                 # MOUTH_HELD = mouth open in the PAUSES, LIP_REG = landmark lip-sync vs the audio).
-                print(f"  [info] 9g not gated for a --target joint pack (the mouth level is the data's; max shift "
+                print(f"  [info] 9g not gated for a --target joint / teacher pack (the mouth level is the target's; max shift "
                       f"{max(sh.values()):.2f} ({max(sh, key=sh.get)})); see the 05b stage test MOUTH_HELD / LIP_REG")
             else:
                 check(f"9g mouth closures preserved: articulation shift <= {ARTIC_SHIFT_MAX:g}x the original's spread (every emotion)",

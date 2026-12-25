@@ -14,7 +14,11 @@ The PersonaPlex recipe (train_emotion_lora.ipynb, EMOTION_V5), mapped onto the c
   * audio-swap decorrelation (p=0.3): the audio of a DIFFERENT-emotion clip, the label of this one;
     per-frame losses masked, only the clip-level expression loss (weight 2.0) -> the emotion must
     come from the label, not from the voice (Qwen's TTS voice is not acted)
-  * --target joint (DEFAULT, QWEN_EMOTION_V6): the PersonaPlex recipe proper -- label rows are trained per frame
+  * --target teacher (DEFAULT, QWEN_EMOTION_V7): label rows are distilled per frame from the PersonaPlex emotion
+    GENERATOR speaking the same audio under that label (qwen_avatar.emotion_teacher, --teacher DIR) -- the generator whose
+    videos keep their lip-sync in every emotion. Every clip carries all six emotions, so the label is drawn at random,
+    independent of the voice (no audio swap needed); null rows / open loop as in V3.
+  * --target joint (QWEN_EMOTION_V6): the PersonaPlex recipe proper -- label rows are trained per frame
     on the dataset's WHOLE emotional motion (expression and its articulation together), null rows on the frozen
     base adapter, audio-swapped rows on the clip-level expression only; open loop like V3 (the context is the
     base adapter's own free run). The residual family below composed a neutral articulation with an expression
@@ -91,7 +95,7 @@ from qwen_avatar.train import Dist, Prefetcher, _metrics, atomic_torch_save, to_
 # ---------------------------------------------------------------- data
 
 class Clip:
-    __slots__ = ("name", "feats", "motion", "speech", "emotion", "speaker", "n")
+    __slots__ = ("name", "feats", "motion", "speech", "emotion", "speaker", "n", "teacher")
 
 
 def load_clips(data: Path, entries, n_variants: int, log=None) -> list[Clip]:
@@ -112,11 +116,56 @@ def load_clips(data: Path, entries, n_variants: int, log=None) -> list[Clip]:
         sp = data / f"{c.name}.speech.npy"
         c.speech = np.load(sp)[: c.n] if sp.exists() else np.ones(c.n, bool)
         c.emotion = int(e["emotion"])
+        c.teacher = None                                    # [6,n,2,32] set by attach_teacher (--target teacher)
         c.speaker = e.get("speaker")
         out.append(c)
     if bad and log:
         log(f"skipped {len(bad)} clips without features (re-run emotion_data): {bad[:3]}")
     return out
+
+
+def attach_teacher(clips, folder, log=None) -> list:
+    """--target teacher: clip.teacher [6,n,2,32] = the emotion generator's motion for the clip's audio under every label;
+    clip.motion = the row of the clip's own label (the free-run evaluation compares with it)."""
+    from qwen_avatar.emotion_teacher import load_teacher
+    out, bad = [], []
+    for c in clips:
+        t = load_teacher(folder, c.name, c.n)
+        if t is None:
+            bad.append(c.name)
+            continue
+        c.teacher, c.motion = t, t[c.emotion]
+        out.append(c)
+    if bad:
+        raise SystemExit(f"[emotion] {len(bad)} clips have no teacher motion in {folder}, e.g. {bad[:3]}: "
+                         f"run qwen_avatar.emotion_teacher on this data first")
+    return out
+
+
+def neutral_views(clips) -> list:
+    """The clips as 'neutral clips' whose motion is the teacher's neutral row (for compute_voice_bias)."""
+    out = []
+    for c in clips:
+        v = Clip()
+        v.name, v.feats, v.speech, v.speaker, v.n = c.name, c.feats, c.speech, c.speaker, c.n
+        v.motion, v.emotion, v.teacher = c.teacher[0], 0, None
+        out.append(v)
+    return out
+
+
+def shift_teacher(clips, bias_raw):
+    """Subtract the constant [2,32] level offset (teacher neutral - base free run) from every row, in place."""
+    for c in clips:
+        c.teacher -= np.asarray(bias_raw, np.float32)[None, None]
+        c.motion = c.teacher[c.emotion]
+
+
+def teacher_offsets(clips) -> list:
+    """[7,32] raw expression displacement of the teacher: mean over clips of (label row - neutral row)."""
+    tab = np.zeros((NULL_IDX + 1, 32), np.float64)
+    for c in clips:
+        tab[:NUM_EMOTIONS] += (c.teacher - c.teacher[:1]).mean((1, 2))
+    return (tab / max(len(clips), 1)).tolist()
 
 
 class EmotionBatcher:
@@ -129,9 +178,14 @@ class EmotionBatcher:
         cnt = np.bincount([c.emotion for c in self.c], minlength=NUM_EMOTIONS).astype(np.float64)
         # each clip ~ len * count_e^-power  -> class mass ~ count_e^(1-power) (0.5 = 1/sqrt(freq))
         w = np.array([max(c.n, 1) * (cnt[c.emotion] ** -balance_power) for c in self.c])
+        self.teach = self.c[0].teacher is not None
+        if self.teach:                                       # every clip has every label: labels are drawn uniformly
+            w = np.array([float(c.n) for c in self.c])
         self.w = w / w.sum()
         self.class_mass = {EMOTION_NAMES[e]: float(self.w[[i for i, c in enumerate(self.c) if c.emotion == e]].sum())
                            for e in range(NUM_EMOTIONS) if cnt[e] > 0}
+        if self.teach:
+            self.class_mass = {EMOTION_NAMES[e]: 1.0 / NUM_EMOTIONS for e in range(NUM_EMOTIONS)}
         self.T, self.k, self.L, self.pad, self.rng, self.V = T, k, L, pad, rng, n_variants
         self.p_start0 = p_start0
 
@@ -158,11 +212,13 @@ class EmotionBatcher:
             j = np.arange(i0, i0 + T) - L
             M[b] = (j >= 0) & (np.arange(T) < nv)
             jc = np.clip(j, 0, c.n - 1)
-            Y[b] = c.motion[jc]
+            lab = int(self.rng.integers(NUM_EMOTIONS)) if self.teach else c.emotion
+            mot = c.teacher[lab] if self.teach else c.motion
+            Y[b] = mot[jc]
             p = j - 1
             PV[b] = p >= 0
-            P[b] = c.motion[np.clip(p, 0, c.n - 1)].reshape(T, 64)
-            E[b] = c.emotion
+            P[b] = mot[np.clip(p, 0, c.n - 1)].reshape(T, 64)
+            E[b] = lab
         return X, Y, P, PV, M, E
 
 
@@ -856,6 +912,11 @@ def select_score(ev: dict, select_by: str) -> float:
         return s
     if "ood_stable" in ev and not ev["ood_stable"]:
         return -1e9
+    if select_by == "teacher_fit":
+        # --target teacher: the held-out free-running error against the teacher's motion (expression, mouth and timing in
+        # one number). The lip corr against the BASE adapter is no gate here: the teacher articulates differently.
+        fit = float(ev.get("free_nmse", float("nan")))
+        return -fit if np.isfinite(fit) else -1e9
     if "ood_lipsync" in ev and not (ev["ood_lipsync"] >= 0.6):
         return -1e9
     st = float(ev.get("ood_probe_strength", ev.get("probe_strength", 1.0)))
@@ -921,8 +982,10 @@ def main():
     ap.add_argument("--p_start0", type=float, default=0.3, help="crops starting at the clip start")
     ap.add_argument("--ctx_noise", type=float, default=0.1, help="noise on the teacher-forced motion context")
     ap.add_argument("--ss_w", type=float, default=0.5, help="scheduled-sampling pass weight")
-    ap.add_argument("--target", default="joint", choices=["joint", "residual", "full"],
-                    help="joint (QWEN_EMOTION_V6, default, open loop): label rows learn the dataset's whole per-frame "
+    ap.add_argument("--teacher", default="", help="--target teacher: the output folder of qwen_avatar.emotion_teacher")
+    ap.add_argument("--target", default="teacher", choices=["teacher", "joint", "residual", "full"],
+                    help="teacher (QWEN_EMOTION_V7, default, open loop): label rows learn the PersonaPlex emotion "
+                         "generator's motion on the same audio; joint (QWEN_EMOTION_V6, open loop): label rows learn the dataset's whole per-frame "
                          "motion (emotion + its articulation together, the PersonaPlex recipe) from the base adapter's "
                          "free-run context; residual (V2-V5, open loop): emotion = slow displacement added to the "
                          "frozen base adapter's articulation; full: LEGACY closed loop (diverged in V1/V2)")
@@ -949,7 +1012,7 @@ def main():
                     help="LEGACY / --target full only; the residual (open-loop) target ignores this")
     ap.add_argument("--motion_clamp", type=float, default=8.0,
                     help="runtime clamp on normalized motion stored in the pack (0 = off)")
-    ap.add_argument("--select_by", default="stable_score", choices=["stable_score", "probe_cos", "val_loss"],
+    ap.add_argument("--select_by", default="stable_score", choices=["stable_score", "teacher_fit", "probe_cos", "val_loss"],
                     help="best-checkpoint score (stable_score gates on OOD stability + lip-sync)")
     ap.add_argument("--early_stop", type=int, default=0,
                     help="evals without score improvement before stopping (0 = off: train all --steps; a pack is saved at every eval and the best is selected afterwards)")
@@ -1017,12 +1080,23 @@ def main():
     val_clips = load_clips(data, va_e, V, log)
     if not val_clips:                                       # tiny datasets: hold out a few train clips
         val_clips = train_clips[-max(2, len(train_clips) // 25):]
+    if args.target == "teacher":
+        if not args.teacher or not (Path(args.teacher) / "teacher.json").exists():
+            raise SystemExit("[emotion] --target teacher needs --teacher DIR with a finished teacher.json "
+                             "(python -m qwen_avatar.emotion_teacher)")
+        attach_teacher(train_clips, args.teacher)
+        attach_teacher(val_clips, args.teacher)
+        args.p_swap = 0.0                                    # the label is already independent of the voice
     log(f"data {data}: {len(train_clips)} train / {len(val_clips)} val clips, variants {spec.get('variants')}, "
         f"counts {index.get('counts')}")
 
     # ---- model
     model = build_from_base(base_pack)
     offs = index.get("offsets") or {}
+    if args.target == "teacher":                            # the expression the pack must reproduce = the teacher's
+        tab = teacher_offsets(train_clips)
+        offs = {"peak": tab, "mean": tab, "source": "emotion_teacher"}
+        index = {**index, "offsets": offs}
     if offs.get("peak") is not None:
         model.emotion.latent_offsets.copy_(torch.as_tensor(offs["peak"]).float())
         model.emotion.latent_offsets_mean.copy_(torch.as_tensor(offs["mean"]).float())
@@ -1066,6 +1140,15 @@ def main():
             step, best = int(ck["step"]), float(ck.get("best", best))
             log(f"resumed from {cand} at step {step} (best score {best:.5f})")
 
+    teacher_bias = None
+    if args.target == "teacher":
+        # one constant level offset, so that the teacher's neutral row rests where the base adapter rests
+        teacher_bias = compute_voice_bias(base, neutral_views(train_clips), args, pad, device, args.slow_win, max_clips=48)
+        raw = (teacher_bias.view(2, 32) * base.motion_std).cpu().numpy()
+        shift_teacher(train_clips, raw)
+        if val_clips[0] not in train_clips:
+            shift_teacher(val_clips, raw)
+
     loss_mod = EmotionLoss(model, base)
     if D.world > 1:
         from torch.nn.parallel import DistributedDataParallel as DDP
@@ -1092,6 +1175,15 @@ def main():
         off_norm = torch.cat([off_norm, off_norm], dim=-1)                 # [7,64] (2 frames/step)
         loss_mod.residual = {"win": int(args.slow_win), "bias": voice_bias, "mode": args.target,
                              "off_norm": off_norm, "ctx_noise": float(args.ctx_noise)}
+    if args.target == "teacher":
+        voice_bias = teacher_bias
+        loss_mod.residual = {"win": int(args.slow_win), "bias": torch.zeros(64, device=device), "mode": "joint",
+                             "off_norm": torch.zeros(NULL_IDX + 1, 64, device=device), "ctx_noise": float(args.ctx_noise)}
+        log(f"target=teacher (QWEN_EMOTION_V7): label rows learn the PersonaPlex emotion generator's per-frame motion on the "
+            f"same audio ({args.teacher}), minus the neutral level offset |bias|={float(teacher_bias.norm()):.3f} "
+            f"(normalized); all six labels on every clip, no audio swap; null rows = the base adapter; open loop. "
+            f"Teacher expression size (raw norm): "
+            f"{ {EMOTION_NAMES[e]: round(float(offsets_peak[e].norm()), 2) for e in range(1, NUM_EMOTIONS)} }")
     if args.target == "joint":
         log(f"target=joint (QWEN_EMOTION_V6): label rows learn the dataset's WHOLE per-frame motion (emotion and its "
             f"articulation jointly, the PersonaPlex recipe) minus the neutral voice bias |bias|="

@@ -110,9 +110,9 @@ A6_MD = r'''
 `qwen_avatar.trace_05a` follows held-out clips through every transformation of the training motion and measures each one
 against the ORIGINAL dataset video (`videos_512`, its own audio): **video** -> **raw latents** on ref.jpeg -> **retargeted
 latents** (`<WORK>/data/*.motion.npy`, what B1 / 05b / 05c train on) -> **adapter** and **adapter + offset** (the A5 test
-motion). Landmark mouth opening vs the video's mouth, pause opening, mouth movement, brows, plus lip-sync vs the audio.
-The verdict names the **first link that loses the mouth**. Notebook 05b refuses to train until this report exists and does
-not name `dataset`, `latent` or `retarget`. Output: `WORK_DIR/trace_05a/` (trace_report.md, side-by-side videos).
+motion). Landmark mouth opening vs the video's mouth, pause opening, mouth movement, brows, plus loudness correlation.
+The verdict names the **first link that loses the mouth**. Notebook 05b needs this report only for the
+targets that learn from this motion (`joint` / `residual`), not for its default `teacher` target. Output: `WORK_DIR/trace_05a/` (trace_report.md, side-by-side videos).
 '''
 
 A6 = r'''
@@ -129,7 +129,7 @@ else:
     _v = json.loads(_tr.read_text())["verdict"]
     for f_ in _v["findings"]:
         print("  -", f_)
-    if _v.get("earliest") in ("dataset", "latent", "retarget"):
+    if _v.get("earliest") in ("latent", "retarget"):
         warn(f"EARLIEST BROKEN LINK: {_v['earliest']} -- the training motion itself has lost the real mouth there. "
              "Do not train 05b on this data; give trace_report.md + the t1_*.mp4 videos to Claude Code.")
     else:

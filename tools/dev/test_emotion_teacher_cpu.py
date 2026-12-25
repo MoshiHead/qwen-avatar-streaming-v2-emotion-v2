@@ -1,0 +1,195 @@
+"""CPU tests of QWEN_EMOTION_V7 (05b teacher target): the vendored PersonaPlex emotion generator, the batching of its motion,
+the trainer path and the SyncNet gate.   python tools/dev/test_emotion_teacher_cpu.py
+
+The generator tests need torchdiffeq + timm + transformers (all in the pod's requirements.txt); without them they are
+reported as SKIPPED, never as passed.
+"""
+from __future__ import annotations
+
+import json
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+import numpy as np
+import torch
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "src" / "niloys"))
+from qwen_avatar import emotion_teacher as ET  # noqa: E402
+from qwen_avatar import sync_gate as SG  # noqa: E402
+from qwen_avatar import train_emotion as TE  # noqa: E402
+
+RES, SKIP = [], []
+
+
+def check(name, cond, detail=""):
+    RES.append((name, bool(cond)))
+    print(f"  [{'PASS' if cond else 'FAIL'}] {name} {detail}", flush=True)
+
+
+def generator_tests(tmp: Path):
+    try:
+        FM, TL = ET.import_generator()
+    except ModuleNotFoundError as e:
+        SKIP.append(f"generator tests ({e})")
+        print(f"  [SKIPPED] generator tests: {e}")
+        return
+    from argparse import ArgumentParser
+    from generator.options.base_options import BaseOptions
+
+    def opt():
+        o = BaseOptions().initialize(ArgumentParser()).parse_args([])
+        o.dim_h, o.fmt_depth, o.num_heads, o.skip_fm_audio_encoder, o.rank = 64, 2, 4, True, "cpu"
+        return o
+    torch.manual_seed(0)
+    base = FM.FMGenerator(opt())
+    torch.save({"state_dict": {f"model.{k}": v for k, v in base.state_dict().items() if not k.startswith("emotion_")}}, tmp / "b.pt")
+    t = "fmt.blocks.0.attn.proj"
+    w = TL._get_child(base, t).weight
+    A, B = torch.randn(4, w.shape[1]), torch.randn(w.shape[0], 4)
+    torch.save({"state_dict": {f"model.{t}.lora_A.weight": A, f"model.{t}.lora_B.weight": B}}, tmp / "s.pt")
+    m = ET.load_generator(tmp / "b.pt", tmp / "s.pt", "", "cpu", rank=4, alpha=8.0, style_rank=4, style_alpha=8.0, opt=opt())
+    check("1a style LoRA merged into the base weight", torch.allclose(TL._get_child(m, t).base.weight, w + 2.0 * (B @ A), atol=1e-5))
+    es = {k: (torch.randn_like(v) * 0.2 if v.is_floating_point() else v) for k, v in m.state_dict().items()
+          if k.startswith("emotion_conditioner.") or ".lora_" in k}
+    torch.save({"adapter_state_dict": es, "meta": {}}, tmp / "e.pt")
+    kw = dict(rank=4, alpha=8.0, style_rank=4, style_alpha=8.0)
+    m = ET.load_generator(tmp / "b.pt", tmp / "s.pt", tmp / "e.pt", "cpu", opt=opt(), **kw)
+    check("1b exported emotion adapter loaded exactly", all(torch.equal(m.state_dict()[k], v) for k, v in es.items()))
+    torch.save({"adapter_state_dict": dict(list(es.items())[:3])}, tmp / "bad.pt")
+    try:
+        ET.load_generator(tmp / "b.pt", tmp / "s.pt", tmp / "bad.pt", "cpu", opt=opt(), **kw)
+        check("1c a wrong checkpoint is refused", False)
+    except SystemExit:
+        check("1c a wrong checkpoint is refused", True)
+    f = [torch.randn(60, 768), torch.randn(74, 768)]
+    ref = torch.randn(1, 32)
+    out = ET.speak(m, f, ref, nfe=3)
+    check("2a shapes [6,T,32] per clip, finite, labels differ", out[0].shape == (6, 60, 32) and out[1].shape == (6, 74, 32)
+          and all(bool(torch.isfinite(o).all()) for o in out) and float((out[0][1] - out[0][2]).abs().max()) > 1e-3)
+    # parity with test_emotions.py: one clip, one emotion, same call as the approved videos
+    d = {"ref_x": ref, "a_feat": f[0][None], "gaze": None, "pose": None, "cam": None, "emotion_id": 3, "emotion_cfg_scale": 4.0,
+         "emotion_prime_scale": 0.0, "emotion_offset_scale": 0.0}
+    one = m.sample(d, a_cfg_scale=3.0, nfe=3, seed=42)[0]
+    check("2b speak() of one clip + one label = the old test_emotions.py call",
+          torch.allclose(ET.speak(m, [f[0]], ref, emotions=[3], nfe=3)[0][0], one, atol=1e-4))
+
+
+def make_clips(n=6, L=2):
+    out, rng = [], np.random.default_rng(0)
+    for i in range(n):
+        c = TE.Clip()
+        c.name, c.n, c.emotion, c.speaker = f"c{i}", 40, i % 6, None
+        c.feats = np.zeros((1, 40, TE.FEAT_DIM), np.float32) + i
+        c.speech = np.ones(40, bool)
+        c.motion = rng.standard_normal((40, 2, 32)).astype(np.float32)
+        c.teacher = None
+        out.append(c)
+    return out
+
+
+def trainer_tests(tmp: Path):
+    clips = make_clips()
+    for c in clips:                                      # value = 10*label + step/100 + clip/1000
+        i = int(c.name[1:])
+        t = np.zeros((6, 40, 2, 32), np.float32) + 10 * np.arange(6)[:, None, None, None]
+        np.save(tmp / f"{c.name}.npy", t + np.arange(40)[None, :, None, None] / 100 + i / 1000)
+    TE.attach_teacher(clips, tmp)
+    check("3a evaluation motion = the clip's own label row", all(abs(float(c.motion[0, 0, 0]) - 10 * c.emotion) < .1 for c in clips))
+    pad = np.zeros(TE.FEAT_DIM, np.float32)
+    b = TE.EmotionBatcher(clips, 16, 2, 2, pad, np.random.default_rng(0), 1)
+    X, Y, _P, _PV, M, E = b.sample(256)
+    lab = np.round(Y[M][:, 0, 0] / 10).astype(int)
+    check("3b target row = drawn label", np.array_equal(lab, np.repeat(E[:, None], 16, 1)[M]))
+    ci = np.repeat(X[:, -1, 0:1], 16, 1)[M]               # the audio of clip i is the constant i
+    st = np.round((Y[M][:, 0, 0] - 10 * lab - ci / 1000) * 100)
+    check("3c target comes from the SAME clip's audio", bool(np.all(np.abs(Y[M][:, 0, 0] - 10 * lab - ci / 1000 - st / 100) < 1e-3)))
+    pairs = {(int(x), int(e)) for x, e in zip(X[:, -1, 0], E)}
+    check("3d every label occurs with every voice", len(pairs) == 36, f"{len(pairs)}/36")
+    check("3e offsets = label row - neutral row", np.allclose(np.array(TE.teacher_offsets(clips))[:6, 0], 10 * np.arange(6), atol=1e-3))
+    TE.shift_teacher(clips, np.ones((2, 32), np.float32))
+    check("3f the level offset moves every row equally", abs(float(clips[2].teacher[4].mean() - clips[2].teacher[0].mean()) - 40) < 1e-2
+          and abs(float(clips[2].motion.mean() - clips[2].teacher[2].mean())) < 1e-6)
+    try:
+        TE.attach_teacher(make_clips(), tmp / "none")
+        check("3g missing teacher motion stops the run", False)
+    except SystemExit:
+        check("3g missing teacher motion stops the run", True)
+    check("3h teacher_fit: lower held-out error wins, unstable or missing never wins",
+          TE.select_score({"free_nmse": .2, "ood_stable": True}, "teacher_fit") > TE.select_score({"free_nmse": .4, "ood_stable": True}, "teacher_fit")
+          > TE.select_score({"free_nmse": .1, "ood_stable": False}, "teacher_fit") == TE.select_score({}, "teacher_fit"))
+
+
+def gate_tests():
+    def rows(**k):
+        return [{n: {"conf": v, "offset": 1, "min_dist": 7.0} for n, v in k.items()}]
+    # real LSE-C of the uploaded videos (SyncNet, 2026-12-25); the grids have no 'original' panel: neutral stands in for it
+    ok = SG.verdict(rows(neutral=9.53, happy=9.57, sad=10.07, angry=10.10, surprise=9.39, disgust=9.49), "neutral")
+    v5 = SG.verdict(rows(neutral=7.89, happy=5.93, sad=6.73, angry=7.51, surprise=7.97, disgust=6.61), "neutral")
+    v4 = SG.verdict(rows(neutral=7.89, happy=5.53, sad=6.85, angry=7.51, surprise=7.61, disgust=4.82), "neutral")
+    check("4a the approved PersonaPlex videos pass", ok["pass"], str(ok["failed"]))
+    check("4b the rejected v5 / v4 videos fail on happy, sad, disgust",
+          sorted(v5["failed"]) == sorted(v4["failed"]) == ["disgust", "happy", "sad"], f"{v5['failed']} {v4['failed']}")
+    check("4c a NaN score never passes", not SG.verdict(rows(neutral=8.0, happy=float("nan")), "neutral")["pass"])
+    check("4d no clips = no pass", not SG.verdict([], "original")["pass"])
+
+
+def training_run(tmp: Path):
+    """train_emotion --target teacher end to end on a tiny synthetic base adapter."""
+    from qwen_avatar.test_emotion import synthetic_base
+    pack = synthetic_base(tmp / "final.pt")
+    data, tea = tmp / "data", tmp / "teacher"
+    data.mkdir(), tea.mkdir()
+    rng, clips = np.random.default_rng(0), []
+    mm, ms = pack["model"]["motion_mean"].numpy(), pack["model"]["motion_std"].numpy()
+    for i in range(12):
+        n, name = 30, f"clip{i}"
+        np.save(data / f"{name}.feats.npy", rng.standard_normal((1, n, TE.FEAT_DIM)).astype(np.float16))
+        np.save(data / f"{name}.motion.npy", rng.standard_normal((n, 2, 32)).astype(np.float32))
+        t = mm + ms * (0.2 * rng.standard_normal((6, n, 2, 32)) + np.arange(6)[:, None, None, None] * 0.3)
+        np.save(tea / f"{name}.npy", t.astype(np.float32))
+        clips.append({"name": name, "stem": name, "emotion": i % 6, "speaker": None, "val": i >= 9, "n": n})
+    (data / "index.json").write_text(json.dumps({"clips": clips, "spec": {"variants": ["clean"]}, "counts": {}, "retarget": {"mode": "mean"},
+                                                 "offsets": {"peak": np.zeros((7, 32)).tolist(), "mean": np.zeros((7, 32)).tolist()}}))
+    cmd = [sys.executable, "-m", "qwen_avatar.train_emotion", "--data", str(data), "--base", str(tmp / "final.pt"), "--out", str(tmp / "run"),
+           "--target", "teacher", "--teacher", str(tea), "--select_by", "teacher_fit", "--steps", "60", "--batch", "8", "--crop", "16",
+           "--rank", "4", "--alpha", "8", "--warmup", "5", "--lr", "3e-3", "--lr_emotion", "3e-3", "--eval_every", "30",
+           "--ckpt_every", "30", "--log_every", "10", "--device", "cpu", "--amp", "none"]
+    env = {**__import__("os").environ, "PYTHONPATH": str(ROOT / "src" / "niloys")}
+    r = subprocess.run(cmd, capture_output=True, text=True, env=env, encoding="utf-8", errors="replace")
+    check("5a refuses to train without a finished teacher.json", r.returncode != 0 and "teacher.json" in r.stderr + r.stdout)
+    (tea / "teacher.json").write_text("{}")
+    r = subprocess.run(cmd, capture_output=True, text=True, env=env, encoding="utf-8", errors="replace")
+    log = r.stdout + r.stderr
+    check("5b trains end to end and writes the pack", r.returncode == 0 and (tmp / "run" / "emotion_adapter.pt").exists(), log[-1500:] if r.returncode else "")
+    if r.returncode:
+        return
+    ms_ = [json.loads(x) for x in (tmp / "run" / "metrics.jsonl").read_text().splitlines()]
+    fr = [x["frame"] for x in ms_ if x["kind"] == "train"]
+    check("5c the loss against the teacher falls", fr[-1] < 0.8 * fr[0], f"{fr[0]:.3f} -> {fr[-1]:.3f}")
+    ep = torch.load(tmp / "run" / "emotion_adapter.pt", map_location="cpu", weights_only=False)
+    check("5d the pack records the target and the teacher's expression size",
+          ep["args"]["target"] == "teacher" and float(torch.as_tensor(ep["offsets"]["peak"])[5].norm()) > 0
+          and "target=teacher (QWEN_EMOTION_V7)" in (tmp / "run" / "train.log").read_text(encoding="utf-8", errors="replace"))
+
+
+def main() -> int:
+    torch.set_num_threads(2)
+    with tempfile.TemporaryDirectory() as td:
+        for i, f in enumerate((generator_tests, trainer_tests, training_run)):
+            d = Path(td) / str(i)
+            d.mkdir()
+            print(f.__name__)
+            f(d)
+    print("gate_tests")
+    gate_tests()
+    check("6 clips are grouped by window count", ET.groups_by_length([60, 200, 74, 51], 2) == [[3, 0], [2], [1]])
+    bad = [n for n, ok in RES if not ok]
+    print(f"\n{len(RES) - len(bad)}/{len(RES)} PASS" + (f"  FAILED: {bad}" if bad else "") + (f"  SKIPPED: {SKIP}" if SKIP else ""))
+    return 1 if bad else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

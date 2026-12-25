@@ -206,27 +206,30 @@ checks = [
     ("05c re-distils B2 when its renderer was built from other inputs (--check_current, not only file existence)",
      "--check_current" in sc and "renderer_final_stale_" in sc),
     ("05b fetches weights/ref.jpeg + blink_motion.pt itself (a fresh pod skipped the 05b stage test without them)",
-     "prepare_emotion.sh --landmarks" in sb and 'for f in ("ref.jpeg", "blink_motion.pt")' in sb),
-    # ---- QWEN_EMOTION_V6: the emotion rows learn the data's whole emotional motion (joint target). V3-V5 composed the base's
-    #      neutral articulation with an expression displacement: mouth open in the pauses / sad lips pressed / lips "fixed".
-    ("05b trains the JOINT target (TARGET = joint passed as --target) and no residual-only projection",
-     bool(re.search(r'^TARGET\s*=\s*"joint"', sb, re.M)) and "--target {TARGET}" in sb
-     and bool(re.search(r"^ARTIC_VAR\s*=\s*0(\.0)?\b", sb, re.M)) and bool(re.search(r"^APERTURE\s*=\s*False", sb, re.M))),
-    ("05b refuses to resume / reuse a run trained with another target (V6 log line; V4 / V5 lines for residual runs)",
-     "target=joint (QWEN_EMOTION_V6)" in sb and "articulation subspace (QWEN_EMOTION_V4)" in sb),
-    ("the LoRA run is a NEW folder (RUN_NAME emotion_v6), not emotion_v1-v5 (residual composition)",
-     all(re.search(r'^RUN_NAME\s*=\s*"emotion_v6"', s, re.M) for s in (sa, sb, sc))),
-    ("default emotion guidance 1.0 in 05a / 05b / 05c (joint target: the emotion row IS the data's motion)",
+     "prepare_emotion.sh --landmarks" in sb and 'for f in ("ref.jpeg", "blink_motion.pt", "renderer.ckpt")' in sb),
+    # ---- QWEN_EMOTION_V7: the emotion rows are distilled from the PersonaPlex emotion generator (approved videos). V3-V5 added
+    #      an expression displacement to the neutral mouth: SyncNet LSE-C happy 7.5-9.2 -> 4.4.
+    ("05b trains the TEACHER target, passes the teacher folder, and selects by the fit to the teacher",
+     bool(re.search(r'^TARGET\s*=\s*"teacher"', sb, re.M)) and "--target {TARGET}" in sb and "--teacher {shlex.quote(str(TEACHER))}" in sb
+     and bool(re.search(r'^SELECT_BY\s*=\s*"teacher_fit"', sb, re.M))),
+    ("05b teacher = the settings of the approved videos (audio cfg 3, emotion cfg 4, nfe 10), made before the training starts",
+     "TEACHER_A_CFG, TEACHER_E_CFG, TEACHER_NFE = 3.0, 4.0, 10" in sb and "-m qwen_avatar.emotion_teacher" in sb
+     and sb.index("-m qwen_avatar.emotion_teacher") < sb.index("Section 8 · Start")),
+    ("05b stops when the old emotion checkpoint is missing or the teacher itself fails the SyncNet check",
+     "The old emotion LoRA was not found" in sb and "TEACHER GATE FAILED" in sb),
+    ("05b refuses to resume / reuse a run trained with another target",
+     "target=teacher (QWEN_EMOTION_V7)" in sb and "target=joint (QWEN_EMOTION_V6)" in sb),
+    ("the LoRA run is a NEW folder (RUN_NAME emotion_v7)",
+     all(re.search(r'^RUN_NAME\s*=\s*"emotion_v7"', s, re.M) for s in (sa, sb, sc))),
+    ("default emotion guidance 1.0 in 05a / 05b / 05c (the teacher's own guidance is already in the target)",
      all(re.search(r"^DEFAULT_CFG\s*=\s*1(\.0)?\b", s, re.M) for s in (sa, sb, sc))),
-    ("05b blocks the export on a HIGH mouth-held / lip-sync-worse stage-test issue (MOUTH_GATE)",
-     bool(re.search(r"^MOUTH_GATE\s*=\s*True", sb, re.M)) and 'i["code"] == "MOUTH_HELD"' in sb and 'i["code"] == "LIP_REG"' in sb and "Mouth gate FAILED" in sb),
-    # ---- T1: the 05a data trace (video -> raw -> retarget -> adapter / composed) must exist and not name a broken data link
-    #      before 05b trains (F0 renders: the retargeted happy / surprise / disgust data holds the mouth open in the pauses)
-    ("05a runs the T1 data trace (Stage A6: qwen_avatar.trace_05a with the raw dataset videos + stage A renderer)",
-     "-m qwen_avatar.trace_05a" in sa and "--dataset {shlex.quote(str(DS))}" in sa and "--ft {shlex.quote(str(FT_CKPT))}" in sa),
-    ("05b refuses to train without the trace or on a broken dataset / latent / retarget link (TRACE_OVERRIDE = False)",
-     'trace_05a" / "trace_report.json' in sb and '("dataset", "latent", "retarget")' in sb
-     and bool(re.search(r"^TRACE_OVERRIDE\s*=\s*False", sb, re.M))),
+    ("05b blocks the export when an emotion loses lip-sync by SyncNet (0.90 x the original adapter), also when it cannot run",
+     "-m qwen_avatar.sync_gate" in sb and bool(re.search(r"^SYNC_MIN_RATIO\s*=\s*0\.90", sb, re.M)) and "if _SYNC_FAIL:" in sb
+     and sb.index("-m qwen_avatar.sync_gate") < sb.index("Section 9c") < sb.index("Section 10 · Export")),
+    ("the loudness / pause-opening rule (MOUTH_HELD) is reported but does not block: the approved videos fail it too",
+     bool(re.search(r"^MOUTH_GATE\s*=\s*False", sb, re.M))),
+    ("05a runs the T1 data trace; 05b needs it only for targets that learn from the dataset motion",
+     "-m qwen_avatar.trace_05a" in sa and 'if TARGET != "teacher" and not job_running' in sb and '("latent", "retarget")' in sb),
     # ---- automatic stage tests: test videos + quality analysis + test_analysis.md (05a / 05b / 05c)
     *stage_test_checks(),
 ]
