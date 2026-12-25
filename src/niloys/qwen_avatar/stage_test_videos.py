@@ -60,7 +60,7 @@ def parse_args(argv=None):
     ap.add_argument("--ft", default="", help="05a: stage A fine-tune (renderer_avatar_ft.ckpt)")
     ap.add_argument("--emotion_data", default="", help="05a: emotion data folder (index.json has the expression offsets)")
     ap.add_argument("--pack", default="", help="05b / 05c: the trained emotion pack")
-    ap.add_argument("--renderer", default="", help="05b: the renderer both videos are drawn with (B1)")
+    ap.add_argument("--renderer", default="", help="05b: the renderer both videos are drawn with (the full stage A renderer; a narrow pack also works)")
     ap.add_argument("--prev", default="", help="05c: the PREVIOUS renderer (renderer_early.pt)")
     ap.add_argument("--final", default="", help="05c: the FINAL renderer (renderer_emotion_final.pt)")
     ap.add_argument("--emotions", default=",".join(EMOTION_ORDER))
@@ -114,7 +114,7 @@ def required_inputs(a) -> list:
         return common + [("original full renderer", a.orig), ("fine-tuned full renderer", a.ft),
                          ("narrow renderer (adapter engine)", a.narrow), ("emotion data index.json", idx)]
     if a.stage == "05b":
-        return common + [("trained emotion pack", a.pack), ("renderer (B1)", a.renderer)]
+        return common + [("trained emotion pack", a.pack), ("renderer (both panels)", a.renderer)]
     return common + [("trained emotion pack", a.pack), ("previous renderer (B1)", a.prev), ("final renderer (B2)", a.final)]
 
 
@@ -276,12 +276,12 @@ def emotion_label(i: int) -> str:
 
 
 def gen_05b(a, dev, rep, th) -> list:
-    """ORIGINAL adapter vs TRAINED emotion adapter: same audio, same renderer (B1), exact runtime path."""
+    """ORIGINAL adapter vs TRAINED emotion adapter: same audio, same renderer (05b: the full stage A renderer), exact runtime path."""
     from qwen_avatar.emotion import load_emotion_student
     from qwen_avatar.emotion_preview import load_renderer
     from qwen_avatar.features import load_mimi_encoder
     model, _cfg, base_pack, epack = load_emotion_student(a.base, a.pack, dev, verbose=False)
-    D, _rp = load_renderer(a.renderer, dev)
+    D, _rp = load_renderer(a.renderer, dev, ref=a.ref)
     mimi = load_mimi_encoder(a.mimi, dev)
     defaults = epack.get("defaults") or {}
     emotions = selected_emotions(a.emotions)

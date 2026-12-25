@@ -97,7 +97,7 @@ def main(argv=None) -> int:
     from qwen_avatar.stage_test_videos import EMOTION_ORDER, emotion_label, motions_for_clip
     dev = torch.device(a.device if torch.cuda.is_available() else "cpu")
     model, _c, bp, ep = load_emotion_student(a.base, a.pack, dev, verbose=False)
-    D, _ = load_renderer(a.renderer, dev)
+    D, _ = load_renderer(a.renderer, dev, ref=a.ref)
     mimi = load_mimi_encoder(a.mimi, dev)
     S = Scorer(a.syncnet, a.ref, dev)
 

@@ -11,9 +11,9 @@ B2_BATCH      = 6             # consecutive FRAME PAIRS per step (+ 1 identity a
 B2_LR         = 5e-5          # lower than B1: B2 refines the B1 renderer (neutral quality / identity must not drift)
 B2_EVAL_EVERY = 1000
 B2_GEN_CLIPS  = 600           # clips run through the trained LoRA (all 5 emotions, guidance 1-3) + the original adapter
-B2_GEN_CFGS   = "1.0,1.5,2.0"   # guidance values of the LoRA output in the bank. The LoRA gives ~0.75x / 1.15x / 1.5x the
-                              # data's expression at 1 / 1.5 / 2; cfg 3 (~2.3x) only taught the renderer distorted teacher
-                              # frames and widened the range guard. Higher runtime guidance is clipped by the guard.
+B2_GEN_CFGS   = "1.0,1.25"     # guidance values of the LoRA output in the bank. The teacher-target LoRA already gives the full
+                              # expression at guidance 1 (05b probe strength 1.04); 2.0 would be ~2x, i.e. distorted teacher frames
+                              # that B2 would learn. (The residual LoRAs gave ~0.75x at 1, hence 1.0,1.5,2.0 before.)
 B2_TRANS      = 600           # neutral <-> emotion crossfade sequences
 B2_LOSS_TEMPORAL = 5.0        # temporal-pair loss weight
 BLINK_MODE    = "delta"       # teacher blink composite. "replace" (what B1 / the earlier B2 used) overwrites the eye ellipses
@@ -93,11 +93,14 @@ for _gate, _what in ((FT_EXP / "teacher_gate.json", "stage A teacher"), (B1 / "g
         else:
             fail(f"{_what} gate FAILED: finish it in 05a before stage B2.")
 rc, out = psh(f'"$PY" -c "import torch,sys,json; p=torch.load(sys.argv[1],map_location=\'cpu\',weights_only=False); '
-              f'print(\'PACK \'+json.dumps({{\'type\':p.get(\'type\'),\'step\':p.get(\'step\'),\'base\':p[\'base\'].get(\'sha256\')}}))" '
+              f'print(\'PACK \'+json.dumps({{\'type\':p.get(\'type\'),\'step\':p.get(\'step\'),\'target\':(p.get(\'args\') or {{}}).get(\'target\'),\'select_by\':(p.get(\'eval\') or {{}}).get(\'select_by\'),\'base\':p[\'base\'].get(\'sha256\')}}))" '
               f'{shlex.quote(str(PACK))}', quiet=True)
 _meta = json.loads(next(l for l in out.splitlines() if l.startswith("PACK "))[5:])
 if _meta["type"] != "qwen_avatar_emotion_adapter":
     fail(f"{PACK} is not an emotion adapter pack")
+if _meta["target"] == "teacher" and _meta["select_by"] != "teacher_fit":
+    fail(f"This pack (step {_meta['step']}) was picked by '{_meta['select_by']}', not by its fit to the teacher: it is the half-trained "
+         "checkpoint of the first V7 run. Re-run 05b (Sections 9 and 10; nothing is re-trained) and come back.")
 if _meta["base"] and _meta["base"] != ADAPTER_SHA:
     fail("This emotion adapter was trained on a different base adapter than the one configured here.")
 if PACK_OFFSET is not None or PACK_CLAMP is not None:

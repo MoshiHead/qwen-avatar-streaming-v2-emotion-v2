@@ -175,10 +175,70 @@ def training_run(tmp: Path):
           and "target=teacher (QWEN_EMOTION_V7)" in (tmp / "run" / "train.log").read_text(encoding="utf-8", errors="replace"))
 
 
+def selection_tests():
+    """05b V7 run 1 (2026-12-25): trained with teacher_fit, re-selected with stable_score -> step 1000 exported instead of 12000."""
+    from qwen_avatar.reselect_emotion import resolve_select_by
+    ev = {1000: dict(free_nmse=0.3304, ood_probe_cos=0.9019, ood_probe_strength=1.2660, ood_lipsync=0.6263, ood_stable=True),
+          1500: dict(free_nmse=0.1336, ood_probe_cos=0.9980, ood_probe_strength=1.5078, ood_lipsync=0.5964, ood_stable=True),
+          12000: dict(free_nmse=0.0985, ood_probe_cos=0.9967, ood_probe_strength=1.4958, ood_lipsync=0.5481, ood_stable=True)}
+
+    def best(rule):
+        return max(ev, key=lambda s: TE.select_score(ev[s], rule))
+    pack = {"args": {"target": "teacher", "select_by": "teacher_fit"}}
+    check("7a the real V7 metrics: the old rule picks step 1000, the training rule step 12000",
+          best("stable_score") == 1000 and best(resolve_select_by("auto", pack)) == 12000)
+    try:
+        resolve_select_by("stable_score", pack)
+        refused = False
+    except SystemExit:
+        refused = True
+    check("7b stable_score is refused for a teacher-target run; other runs keep their own rule", refused
+          and resolve_select_by("auto", {"args": {"target": "joint", "select_by": "stable_score"}}) == "stable_score"
+          and resolve_select_by("auto", {}) == "stable_score")
+    ev[12000]["ood_stable"] = False
+    check("7c an unstable pack still never wins", best("teacher_fit") == 1500)
+
+
+def full_renderer_tests(tmp: Path):
+    """load_renderer on a FULL checkpoint: same interface as the narrow one, chunked, blink phase forwarded, delta composite."""
+    from qwen_avatar import emotion_preview as EP
+    from qwen_avatar import train_emotion_renderer as TR
+    calls = []
+
+    class FakeTeacher:
+        def __init__(self, ckpt, ref, blink, device, blink_mode="delta", tone_fix=False):
+            self.blink_len, self.kw = 7, dict(blink=blink, mode=blink_mode, tone=tone_fix)
+            self.gen = torch.nn.Linear(1, 1)
+
+        def render(self, m, ph=None):
+            calls.append((m.shape[0], None if ph is None else ph.tolist()))
+            return m[:, :1, None, None].expand(-1, 3, 4, 4)
+    for f in ("ref.jpeg", "blink.pt"):
+        (tmp / f).write_bytes(b"x")
+    torch.save({"state_dict": {"gen.a": torch.zeros(1)}}, tmp / "full.ckpt")
+    keep, TR.Teacher = TR.Teacher, FakeTeacher
+    try:
+        D, _ = EP.load_renderer(tmp / "full.ckpt", "cpu", ref=tmp / "ref.jpeg", blink=tmp / "blink.pt")
+        m = torch.arange(20.0)[:, None].expand(-1, 32)
+        out = EP.render_motion(D, m, start=3)
+        check("8a a full renderer runs through render_motion, frames in order", torch.equal(out[:, 0, 0, 0], m[:, 0]))
+        check("8b chunks of <= 8 frames with the running blink phase", max(c[0] for c in calls) <= 8
+              and sum((c[1] for c in calls), []) == [(3 + i) % 7 for i in range(20)])
+        check("8c delta blink composite + colour fix, as the B2 teacher", D.T.kw["mode"] == "delta" and D.T.kw["tone"] is True)
+        try:
+            EP.load_renderer(tmp / "full.ckpt", "cpu", ref=tmp / "nope.jpeg", blink=tmp / "blink.pt")
+            check("8d a missing avatar image is refused", False)
+        except SystemExit:
+            check("8d a missing avatar image is refused", True)
+    finally:
+        TR.Teacher = keep
+
+
 def main() -> int:
     torch.set_num_threads(2)
+    selection_tests()
     with tempfile.TemporaryDirectory() as td:
-        for i, f in enumerate((generator_tests, trainer_tests, training_run)):
+        for i, f in enumerate((generator_tests, trainer_tests, training_run, full_renderer_tests)):
             d = Path(td) / str(i)
             d.mkdir()
             print(f.__name__)

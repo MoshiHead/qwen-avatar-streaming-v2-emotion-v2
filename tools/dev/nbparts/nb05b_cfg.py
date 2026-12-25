@@ -78,7 +78,7 @@ INTRO_B = r'''
 # 05b · Emotion LoRA (12 000 steps, early stopping OFF)
 
 Second of three notebooks (05a → **05b** → 05c). Trains the emotion adapter for the Qwen audio adapter on the single
-avatar's data and evaluates it **through the gated B1 renderer** from 05a (so an expression the old narrow renderer
+avatar's data and evaluates it **through the full stage A renderer** from 05a (so an expression the old narrow renderer
 would have flattened is judged fairly). `RETARGET = "mean"`, `EARLY_STOP = 0`, all 12 000 steps; every evaluation
 keeps a pack, and `reselect_emotion` afterwards picks the best by the stability-gated test-voice score.
 
@@ -123,6 +123,11 @@ for _gate, _what in ((FT_EXP / "teacher_gate.json", "stage A (teacher)"), (WORK 
         ok(f"{_what} gate passed")
 if not EARLY.exists():
     fail(f"{EARLY} missing: stage B1 wrote no renderer.")
-ok(f"Evaluation renderer (B1): {EARLY}")
+# The LoRA is judged with the FULL stage A renderer, like the old pipeline. B1 cannot do that job: it never saw this LoRA's motion
+# and was distilled with the "replace" blink composite (second pair of brows, neutral eyes, ragged cheeks and lips: V7 run 1).
+FULL = FT_EXP / "renderer_avatar_ft.ckpt"
+if not FULL.exists():
+    fail(f"{FULL} missing: stage A of 05a wrote no renderer.")
+ok(f"Evaluation renderer (full, stage A): {FULL}")
 (ok if TEST.exists() else warn)(f"Test audio: {TEST}")
 '''

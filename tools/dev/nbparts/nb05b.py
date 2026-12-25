@@ -35,7 +35,7 @@ TEST_MD_B = r'''
 Runs by itself right after the evaluation, on the pack that was selected and gated above. The **same test audio** (`TEST_WAV`, plus
 one held-out clip of the dataset) goes through the exact runtime path (Mimi → adapter → guidance → clamp → gain → eased display
 offset) once with the **original adapter** and once per **emotion** (neutral, happy, sad, angry, surprise, disgust) of the trained
-pack, all drawn by the **same** gated B1 renderer. Output per audio clip and emotion: a side-by-side MP4 (**left = original adapter,
+pack, all drawn by the **same full stage A renderer** (as in the old pipeline; B1 is only the starting point of 05c's final renderer). Output per audio clip and emotion: a side-by-side MP4 (**left = original adapter,
 right = trained adapter**, audio included), a contact sheet, metrics (emotion visibility in brows / eyes / mouth, lip-sync, facial
 movement, smoothness / flicker, frozen / blank frames, sharpness) and a structured **`test_analysis.md`** with the detected issues,
 severity, possible causes and recommended fixes (give it to Claude Code). Saved to `WORK_DIR/test_reports/05b_emotion_lora/`.
@@ -93,7 +93,7 @@ for _c in _val[:: max(1, len(_val) // 8)][:8]:                      # held-out c
     _wavs.append(_w)
 psh("bash scripts/prepare_emotion_teacher.sh --syncnet_only", quiet=True)
 rc, _ = psh(f'"$PY" -m qwen_avatar.sync_gate --base {shlex.quote(str(ADAPTER))} --pack {shlex.quote(str(PACK))} '
-            f'--renderer {shlex.quote(str(EARLY))} --mimi "$W/mimi.safetensors" --ref "$W/ref.jpeg" '
+            f'--renderer {shlex.quote(str(FULL))} --mimi "$W/mimi.safetensors" --ref "$W/ref.jpeg" '
             f'--syncnet "$W/teacher/syncnet_v2.model" --min_ratio {SYNC_MIN_RATIO} '
             f'--out {shlex.quote(str(RUN / "sync_gate.json"))} --device cuda --wav ' + " ".join(shlex.quote(str(w)) for w in _wavs),
             check=False)
@@ -129,16 +129,16 @@ ok("The stability gate passed (see Section 9); the test report is in " + str(WOR
 
 
 def repl(cell):
-    """Legacy cell -> evaluate with the gated B1 renderer instead of renderer_narrow.pt; renamed pointers."""
+    """Legacy cell -> evaluate with the full stage A renderer (FULL) instead of renderer_narrow.pt; renamed pointers."""
     kind, src = cell
     if GATE_DEFER_OLD in src:                                # Section 9: defer the stability-gate failure until the test videos exist
         src = src.replace(GATE_DEFER_OLD, GATE_DEFER_NEW)
         assert "_gate_ok = True\n" in src
         src = src.replace("_gate_ok = True\n", "_gate_ok = True\n_GATE_FAIL = None\n", 1)
-    src = src.replace('"$W/renderer_narrow.pt"', "{shlex.quote(str(EARLY))}")
+    src = src.replace('"$W/renderer_narrow.pt"', "{shlex.quote(str(FULL))}")
     src = src.replace("notebooks/06_train_emotion_renderer.ipynb", "notebooks/05c_final_emotion_renderer.ipynb")
     src = src.replace('info("Renderer: weights/renderer_narrow.pt (the ORIGINAL runtime renderer). Brows / forehead can look weak with it:")',
-                      'info("Renderer: the gated B1 renderer (renderer_early.pt), distilled from the stage A teacher. 05c re-fits it to this LoRA.")')
+                      'info("Renderer: the full stage A renderer (renderer_avatar_ft.ckpt), as in the old pipeline. The live one is distilled in 05c.")')
     src = src.replace('info("notebook 06 re-distils the renderer over emotional motion.")',
                       'info("05c distils the FINAL renderer on this LoRA\'s real output and renders the six-emotion comparison videos.")')
     src = src.replace("notebook 06", "05c")

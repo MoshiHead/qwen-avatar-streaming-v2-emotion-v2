@@ -371,7 +371,7 @@ if not PACK.exists():
 if RESELECT_PACKS:
     rc, out = psh(f'"$PY" -m qwen_avatar.reselect_emotion --base {shlex.quote(str(ADAPTER))} '
                   f'--run {shlex.quote(str(RUN))} --test_wav {shlex.quote(str(TEST))} '
-                  f'--mimi "$W/mimi.safetensors" --device cuda --apply --apply_clamp {MOTION_CLAMP:g} --apply_offset {DEFAULT_OFFSET:g}',
+                  f'--mimi "$W/mimi.safetensors" --device cuda --select_by {SELECT_BY} --apply --apply_clamp {MOTION_CLAMP:g} --apply_offset {DEFAULT_OFFSET:g}',
                   check=False)
     if rc == 0:
         ok("Re-selection: the best pack by the current metrics is applied (see the table above).")
@@ -380,6 +380,16 @@ if RESELECT_PACKS:
              "for diagnosis only. Do NOT stream it.")
     else:
         fail("qwen_avatar.reselect_emotion failed (see the output above).")
+# the exported pack must be the one the TRAINING rule calls best (05b V7 first run: step 1000 was exported instead of 12000)
+_ei = json.loads((RUN / "emotion_info.json").read_text())
+_evs = [json.loads(l) for l in (RUN / "metrics.jsonl").read_text().splitlines() if '"eval"' in l]
+_evs = [e for e in _evs if e.get("kind") == "eval" and e.get("ood_stable") and e.get("free_nmse") is not None]
+if TARGET == "teacher" and _evs:
+    _want = min(_evs, key=lambda e: e["free_nmse"])
+    if int(_ei["step"]) != int(_want["step"]) and _ei["eval"].get("free_nmse", 9) > _want["free_nmse"] + 1e-6:
+        fail(f"WRONG CHECKPOINT: emotion_adapter.pt is step {_ei['step']} (error against the teacher {_ei['eval'].get('free_nmse')}), the "
+             f"best one is step {_want['step']} ({_want['free_nmse']:.4f}). Keep RESELECT_PACKS = True and re-run this cell.")
+    ok(f"Evaluated pack: step {_ei['step']}, error against the teacher {_ei['eval']['free_nmse']:.4f} (best of {len(_evs)} evaluations)")
 _gate_ok = True
 rc, out = psh(f'"$PY" -m qwen_avatar.test_emotion --base {shlex.quote(str(ADAPTER))} '
               f'--emotion {shlex.quote(str(PACK))} --device cuda '

@@ -117,8 +117,8 @@ STAGES = {
         FOLDER="05b_emotion_lora", JOB="train_emotion", WHAT="The LoRA training", ENABLE="LORA_TEST_VIDEOS", FORCE="LORA_TEST_FORCE",
         EXTRA="LORA_EXTRA_TEST_WAVS", HELDOUT="LORA_TEST_HELDOUT", SECONDS="{LORA_TEST_SECONDS}", TILE="{LORA_TEST_TILE}",
         SHOW="LORA_TEST_SHOW", STAGE="05b",
-        INPUTS="[PACK, EARLY, ADAPTER]",
-        CMD="                f'--pack {shlex.quote(str(PACK))} --renderer {shlex.quote(str(EARLY))} '",
+        INPUTS="[PACK, FULL, ADAPTER]",
+        CMD="                f'--pack {shlex.quote(str(PACK))} --renderer {shlex.quote(str(FULL))} '",
         EXTRAARGS=""),
     "05c": dict(
         HEADER="Stage B2b · Test videos + quality analysis: previous renderer (B1) vs the final renderer (B2), all six emotions",

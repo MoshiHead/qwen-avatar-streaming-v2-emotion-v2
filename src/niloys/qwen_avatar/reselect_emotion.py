@@ -11,8 +11,8 @@ judge stability in RAW motion units (what the renderer receives), because a larg
 value can simply mean a dimension with a small motion_std. This tool re-runs the test-voice
 evaluation (runtime-visible steps + raw-motion stability,
 qwen_avatar.train_emotion.test_voice_eval) on every packs/stepNNNNNN.pt, prints one line per
-pack, picks the best by --select_by (default stable_score: stability + lip-sync gated expression
-quality) and, with --apply, writes it to run/emotion_adapter.pt + run/best.pt with the corrected
+pack, picks the best by --select_by (default auto = the rule the run was TRAINED with; stable_score =
+stability + lip-sync gated expression quality) and, with --apply, writes it to run/emotion_adapter.pt + run/best.pt with the corrected
 eval metadata.
 
 Packs whose stored eval already carries the CURRENT metric version (eval_version == 2: raw-motion
@@ -49,6 +49,19 @@ def _step_of(p: Path) -> int:
         return 0
 
 
+def resolve_select_by(requested: str, pack: dict) -> str:
+    """'auto' -> the rule the run was trained with. A teacher-target run is NEVER judged by stable_score: that rule compares the
+    mouth with the BASE adapter's and the expression size with the residual target's, both of which V7 changes on purpose."""
+    a = pack.get("args") or {}
+    trained = a.get("select_by") or "stable_score"
+    if requested == "auto":
+        return trained
+    if a.get("target") == "teacher" and requested == "stable_score":
+        raise SystemExit("[reselect] this run was trained with --target teacher: --select_by stable_score is not valid for it "
+                         "(use auto or teacher_fit)")
+    return requested
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -56,7 +69,9 @@ def main() -> int:
     ap.add_argument("--run", required=True, help="training output folder (contains packs/ or last.pt)")
     ap.add_argument("--test_wav", required=True, help="the streaming-voice test wav")
     ap.add_argument("--mimi", required=True, help="weights/mimi.safetensors")
-    ap.add_argument("--select_by", default="stable_score", choices=["stable_score", "teacher_fit", "probe_cos", "val_loss"])
+    ap.add_argument("--select_by", default="auto", choices=["auto", "stable_score", "teacher_fit", "probe_cos", "val_loss"],
+                    help="auto = the rule stored in the packs (train_emotion --select_by). 05b V7 trained with teacher_fit but was "
+                         "re-selected with stable_score: every pack from step 1500 on was rejected and step 1000 was exported")
     ap.add_argument("--default_cfg", type=float, default=0.0,
                     help="guidance for the evaluation (0 = each pack's stored default)")
     ap.add_argument("--motion_clamp", type=float, default=0.0,
@@ -97,6 +112,8 @@ def main() -> int:
     print(f"[reselect] {len(packs)} packs in {run} | base {Path(a.base).name} | test voice "
           f"{Path(a.test_wav).name} | metrics on runtime-visible steps [L:] with L={L} | "
           f"motion_gain={gain:.2f}")
+    a.select_by = resolve_select_by(a.select_by, load_emotion_pack(packs[-1]))
+    print(f"[reselect] selection rule: {a.select_by}")
     print(f"[reselect] {'step':>7} {'stable':>7} {'lipsync':>8} {'probe_cos':>9} "
           f"{'strength':>8} {'raw|max|':>8} {'score':>9}  src")
 
@@ -141,7 +158,7 @@ def main() -> int:
               f"{float(ev.get('ood_lipsync', float('nan'))):>8.3f} "
               f"{float(ev.get('ood_probe_cos', float('nan'))):>9.3f} "
               f"{float(ev.get('ood_probe_strength', float('nan'))):>8.3f} "
-              f"{float(ev.get('ood_raw_max', ev.get('ood_max_motion', float('nan')))):>8.2f} {score:>9.3f}  {src}")
+              f"{float(ev.get('ood_raw_max', ev.get('ood_max_motion', float('nan')))):>8.2f} {score:>9.4f}  {src}")
         if score > best_score and score > -1e8:
             best_path, best_score, best_ev = p, score, ev
         del model

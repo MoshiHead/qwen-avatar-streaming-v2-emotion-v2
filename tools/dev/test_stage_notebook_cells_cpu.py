@@ -62,12 +62,12 @@ class Env:
         (W / "data" / "index.json").write_text(json.dumps({"clips": []}))
         ns = {"json": json, "shlex": shlex, "Path": P, "WORK": W, "DATA": W / "data", "PROJECT": self.tmp / "proj",
               "TEST": self.tmp / "test.wav", "ADAPTER": self.tmp / "final.pt", "DEFAULT_OFFSET": 0.0, "RENDER_TEST_OFFSET": 1.0, "FT_CKPT": self.tmp / "ft.ckpt",
-              "PACK": self.tmp / "pack.pt", "EARLY": self.tmp / "early.pt", "FINAL": self.tmp / "final_r.pt",
+              "FULL": self.tmp / "full.ckpt", "PACK": self.tmp / "pack.pt", "EARLY": self.tmp / "early.pt", "FINAL": self.tmp / "final_r.pt",
               "ok": lambda m: self.log.append(("ok", m)), "warn": lambda m: self.log.append(("warn", m)),
               "info": lambda m: self.log.append(("info", m)), "header": lambda m: self.log.append(("header", m)),
               "show_image": lambda *a, **k: None, "show_video": lambda *a, **k: None,
               "job_running": lambda name: running, "psh": self.psh}
-        for p in (ns["FT_CKPT"], ns["PACK"], ns["EARLY"], ns["FINAL"], ns["ADAPTER"], ns["TEST"], self.tmp / "proj" / "weights" / "renderer.ckpt"):
+        for p in (ns["FT_CKPT"], ns["PACK"], ns["EARLY"], ns["FULL"], ns["FINAL"], ns["ADAPTER"], ns["TEST"], self.tmp / "proj" / "weights" / "renderer.ckpt"):
             p.parent.mkdir(parents=True, exist_ok=True)
             p.write_bytes(b"x")
         exec(test_config(stage), ns)                                # the notebook's REAL configuration lines
@@ -113,8 +113,8 @@ for stage in ("05a", "05b", "05c"):
         check("05a: original = renderer.ckpt, fine-tuned = the stage A checkpoint, offset = RENDER_TEST_OFFSET (the data's real expression), the notebook's emotion data",
               a.orig.endswith("renderer.ckpt") and a.ft == str(e.ns["FT_CKPT"]) and a.offset == 1.0 and a.emotion_data == str(e.ns["DATA"]))
     if stage == "05b":
-        check("05b: the trained pack and the B1 renderer are the ones the notebook evaluates with",
-              a.pack == str(e.ns["PACK"]) and a.renderer == str(e.ns["EARLY"]))
+        check("05b: the trained pack and the full renderer are the ones the notebook evaluates with",
+              a.pack == str(e.ns["PACK"]) and a.renderer == str(e.ns["FULL"]))
     if stage == "05c":
         check("05c: previous = B1, final = B2, pack = the (tuned) pack of the notebook",
               a.prev == str(e.ns["EARLY"]) and a.final == str(e.ns["FINAL"]) and a.pack == str(e.ns["PACK"]))

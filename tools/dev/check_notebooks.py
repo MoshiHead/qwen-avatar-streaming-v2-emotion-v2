@@ -157,7 +157,7 @@ def stage_test_checks():
         ("05c stage test: sits after the B2 wait / gate and before the video gate, speed check and export",
          sc.index("Stage B2 · Monitor") < ic < sc.index("Final validation") < sc.index("Export (and optional upload)")),
         ("05b / 05c stage tests use the SAME pack, renderer and adapter the notebook trained / evaluates with",
-         "--pack {shlex.quote(str(PACK))} --renderer {shlex.quote(str(EARLY))}" in sb
+         "--pack {shlex.quote(str(PACK))} --renderer {shlex.quote(str(FULL))}" in sb
          and "--prev {shlex.quote(str(EARLY))} --final {shlex.quote(str(FINAL))}" in sc),
         ("05a stage test: original renderer.ckpt vs the stage A fine-tune, same offsets as the notebook",
          '--orig "$W/renderer.ckpt"' in sa and "--ft {shlex.quote(str(FT_CKPT))}" in sa and "--offset {RENDER_TEST_OFFSET}" in sa),
@@ -172,8 +172,13 @@ checks = [
     ("05c reads the teacher, the B1 renderer and gate, and 05b's exported pack",
      all(x in sc for x in ('WORK / "renderer_ft"', 'WORK / "renderer_early"', "emotion_adapter_{RUN_NAME}.pt"))),
     ("05b exports the pack 05c reads (export/emotion_adapter_<RUN_NAME>.pt)", "emotion_adapter_{RUN_NAME}.pt" in sb),
-    ("05b evaluates with the B1 renderer, never renderer_narrow.pt",
-     "str(EARLY)" in sb and sb.count('--renderer "$W/renderer_narrow.pt"') == 0),
+    ("05b evaluates with the full stage A renderer, never B1 / renderer_narrow.pt (second brows + ragged lips of V7 run 1)",
+     'FULL = FT_EXP / "renderer_avatar_ft.ckpt"' in sb and "--renderer {shlex.quote(str(FULL))}" in sb
+     and "--renderer {shlex.quote(str(EARLY))}" not in sb and sb.count('--renderer "$W/renderer_narrow.pt"') == 0),
+    ("05b re-selects with the rule it trained with and stops on a wrong checkpoint; 05c refuses a wrongly selected pack",
+     "--select_by {SELECT_BY} --apply" in sb and "WRONG CHECKPOINT" in sb and '_meta["select_by"] != "teacher_fit"' in sc),
+    ("05c B2 bank: guidance 1.0,1.25 (V7 has the full expression at 1) and the delta blink composite",
+     bool(re.search(r'^B2_GEN_CFGS\s*=\s*"1.0,1.25"', sc, re.M)) and bool(re.search(r'^BLINK_MODE\s*=\s*"delta"', sc, re.M))),
     ("05a: B1 requires the stage A gate", "--require_gate" in sa and "teacher_gate.json" in sa),
     ("05c: B2 requires the stage A and the B1 gates",
      "--require_gate" in sc and "teacher_gate.json" in sc and 'B1 / "gate.json"' in sc),

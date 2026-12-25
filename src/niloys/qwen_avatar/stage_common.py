@@ -53,7 +53,7 @@ STAGES = {
         "a_tag": "ORIGINAL adapter", "b_tag": "TRAINED adapter",
         "what": "Same test audio -> Mimi features -> the original adapter (null row) and the trained emotion adapter (each of the six "
                 "emotions at the pack's default guidance / offset) through the exact runtime path (emotion_preview.motions_for_feats), "
-                "all drawn by the SAME renderer (the gated B1 renderer).",
+                "all drawn by the SAME renderer (05b: the full stage A renderer, as in the old pipeline).",
         "expect": "Each non-neutral emotion should be clearly visible against the original adapter, the neutral row should stay close to "
                   "it, and lip-sync / smoothness must not degrade.",
         "files": ["src/niloys/qwen_avatar/train_emotion.py (LoRA training, losses, evaluation)",

@@ -32,9 +32,38 @@ from qwen_avatar.features import STEP, encode_clips, load_audio, load_mimi_encod
 GRID_EMOTIONS = [0, 1, 2, 3, 4, 5]
 
 
-def load_renderer(path, device):
+class FullRenderer:
+    """The FULL IMTRenderer (renderer.ckpt / the 05a stage A fine-tune) behind the narrow renderer's interface: D(motion, phase).
+    Same drawing as the B2 teacher: avatar reference, "delta" blink composite, colour fix. 05b judges the LoRA with it: the
+    narrow B1 renderer never saw this LoRA's motion and was distilled with the "replace" composite, so it draws a second pair
+    of brows, neutral eyes and ragged cheeks / lips that are not in the motion."""
+
+    def __init__(self, path, ref, blink, device, chunk: int = 8):
+        from types import SimpleNamespace
+        from qwen_avatar.train_emotion_renderer import Teacher
+        self.T = Teacher(str(path), str(ref), str(blink) if blink else None, torch.device(device), blink_mode="delta", tone_fix=True)
+        self.cfg, self.range_guard, self.chunk = SimpleNamespace(blink_len=self.T.blink_len, out_res=512), None, int(chunk)
+
+    def parameters(self):
+        return self.T.gen.parameters()
+
+    def __call__(self, m, phase=None):
+        return torch.cat([self.T.render(m[i:i + self.chunk], None if phase is None else phase[i:i + self.chunk])
+                          for i in range(0, m.shape[0], self.chunk)])
+
+
+def load_renderer(path, device, ref=None, blink=None):
+    """Narrow renderer pack, or a full IMTRenderer checkpoint (-> FullRenderer; ref / blink default to weights/)."""
     from student.renderer import build as build_renderer
     pack = torch.load(str(path), map_location="cpu", weights_only=False)
+    if "cfg" not in pack and any(str(k).startswith("gen.") for k in (pack.get("state_dict") or {})):
+        w = Path(_NILOYS).parent.parent / "weights"
+        ref, blink = Path(ref or w / "ref.jpeg"), Path(blink or w / "blink_motion.pt")
+        for p in (ref, blink):
+            if not p.exists():
+                raise SystemExit(f"{path} is a full renderer: it needs {p}")
+        del pack
+        return FullRenderer(path, ref, blink, device), {"full_renderer": str(path)}
     D = build_renderer(**pack["cfg"])
     D.load_state_dict(pack["model"])
     D = D.to(device).float().eval()

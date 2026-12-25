@@ -69,7 +69,7 @@ notebooks/02_train_adapter.ipynb      adapter training + verification (RunPod)
 notebooks/03_stream_avatar_assistant.ipynb  Aiden voice assistant + avatar, live, with all checks (RunPod)
 notebooks/04_stream_fast.ipynb        Aiden + avatar, start only (avatar-only page, Start/Stop/Reconnect)
 notebooks/05a_emotion_data_and_renderer.ipynb  emotion data, stage A (full-renderer fine-tune) + gate, stage B1 (early narrow renderer) + gate (RunPod)
-notebooks/05b_train_emotion_lora.ipynb         emotion LoRA, 12 000 steps, early stopping off, evaluated with the B1 renderer (RunPod)
+notebooks/05b_train_emotion_lora.ipynb         emotion LoRA, 12 000 steps, early stopping off, evaluated with the full stage A renderer (RunPod)
 notebooks/05c_final_emotion_renderer.ipynb     stage B2 (final narrow renderer) + gate, six-emotion comparison videos + gate, export (RunPod)
 notebooks/07_emotion_predictor_dataset.ipynb  text emotion predictor: dataset generation with Qwen3 (RunPod, 1-4 GPUs)
 notebooks/08_train_emotion_predictor.ipynb    text emotion predictor: training + evaluation + export (RunPod, 1-4 GPUs)
@@ -263,7 +263,13 @@ emotional speech: the approved videos fail it (corr 0.16-0.24, d' -0.8..0.0, mou
 On the two traced happy clips the dataset video scores 8.1 / 8.6, the adapter 9.2 / 7.5 and adapter + offset 4.4 / 4.4: the data is
 fine, the added displacement breaks the sync. So 05b's export gate is `qwen_avatar.sync_gate` (every emotion >= 0.90 x the original
 adapter on the same audio); `MOUTH_HELD` / `LIP_REG` are reported only, and `trace_05a` no longer calls the dataset broken.
-Not yet validated on a GPU run. Run folder `emotion_v7`.
+**V7 run 1 (2026-12-25).** Lip-sync passed (every emotion 1.20-1.29 x the original adapter by SyncNet), the faces did not. Two causes,
+neither in the training: (1) `reselect_emotion` was called without the run's own rule, so `stable_score` rejected every pack from
+step 1500 on and step 1000 (error against the teacher 0.33) was exported instead of step 12000 (0.099); half-trained, it flips
+between sad and angry brows. (2) all 05b videos were drawn by B1, distilled without this LoRA's motion and with the `replace` blink composite: a second
+pair of brows and neutral eyes on surprise, ragged cheeks / jaw / lips on happy and disgust. Now: re-selection uses the rule stored in
+the pack, 05b stops on a wrong checkpoint, 05c refuses such a pack, 05b draws with the full stage A renderer (`load_renderer` accepts
+both kinds), and B2's bank uses guidance 1.0 / 1.25. The corrected pack and the new B2 still need a GPU run. Run folder `emotion_v7`.
 
 **Joint target (QWEN_EMOTION_V6, never trained; `TARGET = "joint"`).** V3-V5 all *composed* the base adapter's neutral
 articulation with an emotion displacement (V4 / V5 only removed more of the displacement's mouth part). The IMTalker motion
@@ -302,7 +308,7 @@ motion latents, the expression offsets and the LoRA remain valid whatever the re
 |---|---|---|---|
 | **A** | 05a | fine-tune the **full IMTRenderer** on the avatar's real emotional frames (the PersonaPlex recipe, unchanged: `adapt → latent_token_decoder → decode`, motion + appearance encoders frozen, L1 + 10·VGG + 100·face-VGG with brows/forehead, GAN 0.1, lr 2e-5 cosine, EMA 0.999, 30k steps) | `renderer_teacher_check` → `renderer_ft/teacher_gate.json`: brows/forehead error of sad / angry / disgust down ≥ 15 %, eyes / mouth / full not worse by > 5 %; the **real** expression change (real neutral → real emotional frame) reproduced in brows / eyes / mouth; each expression offset on `ref.jpeg` visible and localized in the face; identity (`ref.jpeg` reconstruction) not worse |
 | **B1** | 05a | **early narrow distill**: `renderer_narrow.pt` → `renderer_early.pt` from the stage A teacher; needs no LoRA | `renderer_early/gate.json` (below) |
-| **LoRA** | 05b | emotion LoRA, **all 12 000 steps, `EARLY_STOP = 0`**, `RETARGET = mean`; every evaluation keeps a pack, `reselect_emotion` picks the best; judged through the B1 renderer | `test_emotion` + `diagnose_emotion` stability gate |
+| **LoRA** | 05b | emotion LoRA, **all 12 000 steps, `EARLY_STOP = 0`**, `RETARGET = mean`; every evaluation keeps a pack, `reselect_emotion` picks the best; judged through the full stage A renderer | `test_emotion` + `diagnose_emotion` stability gate |
 | **B2** | 05c | **final narrow distill** on the **real LoRA output** (+ real clips, original-adapter talking motion, transitions, strength variation) starting from B1 → `renderer_emotion_final.pt` | `renderer_final/gate.json`, then `videos/video_gate.json` |
 
 **Motion bank of B1 / B2** (raw avatar motion, 25 fps): real retargeted emotion clips (natural onsets / offsets; random
@@ -357,7 +363,7 @@ the **same test audio** (`TEST_WAV` + one held-out dataset clip) and the exact r
 | stage | notebook cell | A (baseline) vs B (trained) | output folder |
 |---|---|---|---|
 | 05a | Stage A5, after A2, before the A3 / A4 gate | original `renderer.ckpt` vs the stage A fine-tune (identical motion) | `test_reports/05a_full_renderer/` |
-| 05b | Section 9b, after the evaluation, before the export | original adapter vs the trained emotion adapter, six emotions (same B1 renderer) | `test_reports/05b_emotion_lora/` |
+| 05b | Section 9b, after the evaluation, before the export | original adapter vs the trained emotion adapter, six emotions (same full stage A renderer) | `test_reports/05b_emotion_lora/` |
 | 05c | Stage B2b, after B2, before the video gate | B1 `renderer_early.pt` vs final `renderer_emotion_final.pt`, six emotions (identical motion) | `test_reports/05c_final_renderer/` |
 
 Each folder holds `test_analysis.md` (summary, configuration with checkpoint fingerprints, per-emotion results, detected issues with
