@@ -15,6 +15,7 @@ import sys
 import types
 from pathlib import Path
 
+import numpy as np
 import torch
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -161,6 +162,33 @@ check("the final stage refuses to start while the early-stage gate failed", isin
 rc, log6 = run(tmp / "o_final", "final", 20, tmp / "init_same.pt", ["--no_gate_exit", "--require_gate", str(o1 / "gate.json")])
 check("smoke: the final stage runs behind a failed gate when explicitly allowed", rc == 0 and "SMOKE" in log6 and "LoRA pack step" in log6, str(rc))
 check("the final stage evaluates the real-LoRA 'gen' set", "gen/" in log6 or "[gen]" in log6)
+# ---- 6b. the sharper B2 recipe (balanced loss map + detail branch + 512-px detail check) through the real main()
+_t = np.linspace(0, np.pi, 17)
+_ring = lambda c, y, rx, ry, n: np.stack([c - rx * np.cos(np.linspace(0, 2 * np.pi, n, endpoint=False)),      # noqa: E731
+                                          y - ry * np.sin(np.linspace(0, 2 * np.pi, n, endpoint=False))], 1)
+_lm = np.concatenate([np.stack([.5 - .3 * np.cos(_t), .4 + .4 * np.sin(_t)], 1), np.stack([np.linspace(.28, .72, 10), np.full(10, .32)], 1),
+                      np.stack([np.full(4, .5), np.linspace(.4, .5, 4)], 1), np.stack([np.linspace(.44, .56, 5), np.full(5, .54)], 1),
+                      _ring(.37, .41, .06, .02, 6), _ring(.63, .41, .06, .02, 6), _ring(.5, .68, .1, .04, 20)])
+TR.face_mask = lambda *a, **k: (*stub_face_mask(*a, **k)[:2], _lm.tolist())
+_new = ["--no_gate_exit", "--loss_map", "balanced", "--detail_widths", "8", "--detail_lr", "5e-4"]
+rc, log_d = run(tmp / "o_detail", "final", 40, tmp / "init_same.pt", _new)
+check("final stage with the balanced map and the detail branch runs end to end",
+      rc == 0 and "loss map balanced" in log_d and "detail branch 8" in log_d and "detail match with the teacher" in log_d, str(rc) + log_d[-300:])
+pk_d = torch.load(tmp / "o_detail" / "renderer_emotion_final.pt", map_location="cpu", weights_only=False)
+Dd = build(**pk_d["cfg"])
+Dd.load_state_dict(pk_d["model"])
+check("... the pack rebuilds with its branch, the branch was trained, the detail numbers are in the pack",
+      Dd.detail is not None and float(Dd.detail_rgb.weight.detach().abs().sum()) > 0 and bool(pk_d["emotion_renderer"]["detail"])
+      and pk_d["emotion_renderer"]["loss_map"] == "balanced")
+check("... and every loader (service, previews) opens it with cfg + model alone", tuple(pk_d["cfg"]["detail_widths"]) == (8,))
+rc, log_e = run(tmp / "o_detail", "final", 60, tmp / "init_same.pt", _new)
+check("... an interrupted run resumes with the branch", rc == 0 and "at step 40" in log_e and "step 60/60" in log_e, str(rc))
+rc, log_f = run(tmp / "o_detail", "final", 60, tmp / "init_same.pt", ["--no_gate_exit", "--check_current"])
+check("--check_current: a renderer of another recipe (map / branch) is STALE", rc == 5, str(rc))
+TR.face_mask = stub_face_mask
+rc, log_g = run(tmp / "o_nolm", "final", 20, tmp / "init_same.pt", _new)
+check("the balanced map without face landmarks stops at once instead of training on a wrong map", "landmarks" in str(rc), str(rc)[:90])
+
 # ---- 7. the PASS path: a gated checkpoint is promoted to the stage's renderer, exit 0, gate.json PASS
 _real_gate = TR.RG.check_gate
 

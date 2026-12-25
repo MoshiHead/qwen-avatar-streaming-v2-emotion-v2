@@ -8,11 +8,21 @@ Design is driven by measurement, not guesswork:
   * Identity is fixed, so the reference features and the renderer's 6-scale
     cross-attention (27% of its cost) collapse into constants and disappear.
 
-So this predicts a LOW-RES RESIDUAL on a constant base frame and upsamples,
-instead of running a full-resolution synthesis network (67% of renderer cost).
+So this predicts a RESIDUAL on a constant base frame instead of running a
+full-resolution synthesis network (67% of renderer cost). The class default is a
+256-px residual; the SHIPPED renderer_narrow.pt uses res 512, widths ..., 16, 8.
+
+Detail branch (cfg.detail_widths, 2026-12-26). The numbers above hold for the
+NEUTRAL face, which hardly moves. Emotions move the eyelids, irises, cheeks and
+the jaw line away from the base photo, so its fine texture has to be removed
+there and drawn again elsewhere. The shipped network has 8.4 M of its 10.4 M
+weights at 8x8 and only ~24 k convolution weights from 128 px up (8 channels at
+512). The branch adds wide blocks from the 32-px features up to 512 and its own
+zero-initialised RGB output: at the start the frames are bit-identical.
 """
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass
 
 import torch
@@ -29,6 +39,8 @@ class RendererConfig:
     start: int = 8
     widths: tuple = (256, 256, 128, 64, 32, 16)   # 8,16,32,64,128,256
     blink_len: int = 0      # >0 conditions the decoder on blink phase
+    detail_widths: tuple = ()   # e.g. (128, 96, 64, 24) = 64, 128, 256, 512 px; () = no detail branch
+    detail_from: int = 32       # resolution of the main-branch features the detail branch starts from
 
 
 class UpBlock(nn.Module):
@@ -74,6 +86,20 @@ class DistilledRenderer(nn.Module):
         self.to_rgb = nn.Conv2d(cin, 3, 3, padding=1)
         nn.init.zeros_(self.to_rgb.weight); nn.init.zeros_(self.to_rgb.bias)
 
+        self.detail = self.detail_rgb = None
+        if cfg.detail_widths:
+            k = int(round(math.log2(cfg.detail_from / cfg.start)))          # main blocks up to detail_from
+            if cfg.start * 2 ** k != cfg.detail_from or not 1 <= k <= len(self.blocks) or \
+                    cfg.detail_from * 2 ** len(cfg.detail_widths) != cfg.out_res:
+                raise ValueError(f"detail_widths {cfg.detail_widths} from {cfg.detail_from} px do not end at {cfg.out_res} px")
+            self.detail_at, cin, det = k, cfg.widths[k], []
+            for cout in cfg.detail_widths:
+                det.append(UpBlock(cin, cout, 512))
+                cin = cout
+            self.detail = nn.ModuleList(det)
+            self.detail_rgb = nn.Conv2d(cin, 3, 3, padding=1)
+            nn.init.zeros_(self.detail_rgb.weight); nn.init.zeros_(self.detail_rgb.bias)
+
         self.register_buffer("base_frame", torch.zeros(3, cfg.out_res, cfg.out_res))
         self.register_buffer("motion_mean", torch.zeros(cfg.motion_dim))
         self.register_buffer("motion_std", torch.ones(cfg.motion_dim))
@@ -91,12 +117,19 @@ class DistilledRenderer(nn.Module):
             s = s + self.blink_emb(phase)
         x = self.const.expand(B, -1, -1, -1) + \
             self.inject(s).view(B, -1, self.cfg.start, self.cfg.start)
+        h = None
         for i, blk in enumerate(self.blocks):
             x = blk(x, s, up=True)
+            if self.detail is not None and i + 1 == self.detail_at:
+                h = x
         res = self.to_rgb(x)                                     # [B,3,res,res]
         if res.shape[-1] != self.cfg.out_res:
             res = F.interpolate(res, size=(self.cfg.out_res, self.cfg.out_res),
                                 mode="bilinear", align_corners=False)
+        if h is not None:
+            for blk in self.detail:
+                h = blk(h, s, up=True)
+            res = res + self.detail_rgb(h)
         out = (self.base_frame.unsqueeze(0) + res).clamp(0, 1)
         return (out, res) if return_residual else out
 
@@ -106,3 +139,14 @@ class DistilledRenderer(nn.Module):
 
 def build(**kw):
     return DistilledRenderer(RendererConfig(**kw))
+
+
+def add_detail(D, detail_widths, detail_from: int = 32):
+    """A renderer with a new zero-initialised detail branch and all weights of D: draws exactly D's frames until trained."""
+    from dataclasses import asdict
+    cfg = {**asdict(D.cfg), "detail_widths": tuple(detail_widths), "detail_from": int(detail_from)}
+    N = build(**cfg)
+    miss, extra = N.load_state_dict(D.state_dict(), strict=False)
+    if extra or any(not k.startswith("detail") for k in miss):
+        raise ValueError(f"add_detail: weights do not match (missing {miss}, unexpected {extra})")
+    return N.to(D.base_frame.device)

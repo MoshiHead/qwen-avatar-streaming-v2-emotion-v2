@@ -40,6 +40,10 @@ DEFAULT_THRESHOLDS = {
     "jerk_max": 1.5,           # second difference RMS, student / teacher
     "energy_min": 0.80,        # frame-to-frame energy, student / teacher
     "energy_max": 1.20,
+    # fine texture vs the teacher at 512 px (renderer_regions.detail_match), open eyes and blinks.
+    # Calibrated 2026-12-26 on held-out full-renderer frames: the blurry first V8 result had eyes 0.30-0.47, happy sides 0.62; the same
+    # network after 900 CPU steps: old loss map eyes 0.70 / sides 0.42, balanced map 0.80 / 0.65
+    "detail_min": {"eyes": 0.60, "sides": 0.60},
     # stage A (the teacher itself)
     "a_upper_gain_min": 0.15,  # brows/forehead error of sad/angry/disgust must drop by >= 15 % (reference: 25 %)
     "a_regress_max": 0.05,     # eyes / mouth / full-frame error may get at most 5 % worse
@@ -231,6 +235,9 @@ CAUSES = {
     "real": "the full renderer does not reproduce the REAL expression change (size or shape) when driven by the "
             "real frame's motion latent: either the motion latent itself does not carry this expression (a limit "
             "of the frozen motion encoder: no renderer or LoRA can fix it) or stage A is under-trained",
+    "detail": "the fine texture (iris, lashes, lids, skin, face edge) is not the teacher's: wrong texture drawn, e.g. the base photo's "
+              "eyes showing through. The region is a too small part of the loss (--loss_map balanced) or the network cannot draw it "
+              "(--detail_widths)",
     "loc": "the expression change is spread over the whole frame instead of the brows / eyes / mouth: the offsets "
            "are dominated by global (pose / lighting) dimensions; check inspect_emotion_dims and the retarget mode",
 }
@@ -291,6 +298,13 @@ def check_gate(m: dict, base: dict, th: dict | None = None, transfer_sets=("data
         v = m["identity"]["student_l1"] - base["identity"]["student_l1"]
         add("identity/anchor", v, v <= th["identity_slack"], f"<= original + {th['identity_slack']} (0-255)",
             "ref.jpeg anchor")
+    for e, kinds in sorted((m.get("detail") or {}).items()):
+        if not (stage.startswith("final") or stage == "videos"):
+            break                                               # B1 is only the start of B2: reported, not judged
+        for kind, regs in kinds.items():
+            for r, lim in th["detail_min"].items():
+                nm = EMOTIONS.get(int(e), str(e))
+                add(f"detail/{nm}/{kind}/{r}", regs[r], not _nan(regs[r]) and regs[r] >= lim, f">= {lim}", f"{nm} [{kind}] {r}")
     failures = [c for c in checks if not c["ok"]]
     return {"pass": not failures and bool(checks), "stage": stage, "checks": checks, "failures": failures,
             "thresholds": th}
@@ -322,4 +336,6 @@ def selection_score(m: dict, transfer_sets=("data", "offset")) -> float:
     if not rs:
         return float("-inf")
     p = m["psnr"].get("data", {}).get("face", 0.0)
-    return float(np.mean(rs) + np.mean(cs) + 0.02 * p)
+    det = [regs[r] for kinds in (m.get("detail") or {}).values() for regs in kinds.values() for r in ("eyes", "sides", "lower")
+           if not _nan(regs.get(r, float("nan")))]
+    return float(np.mean(rs) + np.mean(cs) + 0.02 * p + (2.0 * np.mean(det) if det else 0.0))

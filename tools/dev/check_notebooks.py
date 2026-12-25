@@ -179,6 +179,10 @@ checks = [
      "--select_by {SELECT_BY} --apply" in sb and "WRONG CHECKPOINT" in sb and '_meta["select_by"] != "teacher_fit"' in sc),
     ("05c B2 bank: guidance 1.0,1.25 (V7 has the full expression at 1) and the delta blink composite",
      bool(re.search(r'^B2_GEN_CFGS\s*=\s*"1.0,1.25"', sc, re.M)) and bool(re.search(r'^BLINK_MODE\s*=\s*"delta"', sc, re.M))),
+    ("05c B2: balanced loss map, detail branch and pixel / motion losses that count (blurry eyes / sides of the first V8 run)",
+     all(x in sc for x in ("--loss_map {B2_LOSS_MAP}", "--detail_widths {B2_DETAIL_WIDTHS}", "--detail_lr {B2_DETAIL_LR}",
+                           "--loss_l1_face {B2_LOSS_L1_FACE}", "--init {shlex.quote(str(B2_INIT))}", "renderer_regions.py"))
+     and bool(re.search(r'^B2_LOSS_MAP\s*=\s*"balanced"', sc, re.M)) and "LOWER_FACE_WEIGHT" not in sc),
     ("05a: B1 requires the stage A gate", "--require_gate" in sa and "teacher_gate.json" in sa),
     ("05c: B2 requires the stage A and the B1 gates",
      "--require_gate" in sc and "teacher_gate.json" in sc and 'B1 / "gate.json"' in sc),

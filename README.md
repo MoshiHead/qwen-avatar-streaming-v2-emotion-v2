@@ -342,6 +342,19 @@ compares changes with changes, so natural expressive movement is reproduced (it 
 student-only flicker is penalised; the gate's *energy* check (student / teacher frame-to-frame energy within 0.8-1.2)
 proves it does not suppress movement.
 
+**Loss and network of B2 since 2026-12-26** (`--loss_map balanced --detail_widths 128,96,64,24`; B1 is unchanged). The first
+V8 run of 05c passed every gate and still had broken irises, noisy blinks and a ragged face edge on happy. The full renderer
+draws the same motion sharply, so LoRA and stage A were not the cause. The renderer had the right *amount* of fine texture but
+the wrong one (match with the teacher at 512 px: eyes 0.42-0.48, surprise blink 0.02, sides 0.39-0.71), because
+(1) its loss map gave the eyes 2.8 % and the cheeks, under-eyes, sides and jaw edge nothing, and
+(2) it has 8-32 channels from 128 px up.
+Now `renderer_regions.py` gives every region a fixed share (eyes 25, upper face 20, lower face 25, sides 25, background 5 %),
+the pixel and temporal losses are large enough to count, and `student/renderer.py` has an optional high-resolution **detail
+branch** that starts as an exact no-op. CPU experiment on 325 real full-renderer frames, held-out scores, same start and
+number of steps: only the map changed -> error left / right side 4.65 / 3.80 -> 2.09 / 1.54, nose + cheeks 6.48 -> 2.58, eyes
+4.68 -> 3.98, brows and mouth unchanged; only the network changed (eye area) -> error 3.36 -> 2.91, match 0.855 -> 0.892. The gate and the video gate compare the fine texture at 512 px with open eyes **and**
+inside blinks (`detail/...` checks; before: 256 px, open eyes only). Only 05c has to run again, not 05a or 05b.
+
 **Gates** (`qwen_avatar.renderer_gate`; thresholds in `DEFAULT_THRESHOLDS`): per emotion and region (brows, eyes,
 mouth) *transfer* (the student's change relative to the teacher's, 0.7-1.6) and *shape* (cosine ≥ 0.7); teacher
 visibility; neutral-talking PSNR and the identity anchor vs the original renderer; frame-to-frame *spike*, *jerk*
@@ -360,6 +373,7 @@ step, bank hash — a changed bank refuses to resume); the LoRA from its own che
 **Tests that need no GPU** (`python tools/dev/<file>`): `test_renderer_gate.py` (metric math),
 `test_renderer_train_cpu.py` (sampler, temporal loss, evaluator, prerequisites), `test_renderer_bank_cpu.py` (bank ==
 the live runtime path), `test_renderer_main_cpu.py` (whole `main()` incl. gating, exit codes, resume),
+`test_renderer_detail_cpu.py` (detail branch, loss map, 512-px detail check), `test_b2_start_cell_cpu.py` (05c start cell),
 `check_notebooks.py` (the three notebooks: syntax, names, flags, cross-notebook paths and requirements),
 `test_stage_analysis_cpu.py` (stage-test metrics, issue detection, report), `test_stage_videos_cpu.py` (stage-test generation for
 05a / 05b / 05c, missing checkpoints, GPU out-of-memory retry, never-raise guarantee) and `test_stage_notebook_cells_cpu.py` (the

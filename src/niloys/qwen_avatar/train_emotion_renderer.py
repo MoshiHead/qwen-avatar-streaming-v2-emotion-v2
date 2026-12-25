@@ -52,6 +52,7 @@ import shutil
 import sys
 import time
 from argparse import Namespace
+from dataclasses import asdict
 from pathlib import Path
 
 import numpy as np
@@ -65,6 +66,7 @@ _ROOT = _NILOYS.parent.parent                               # project root
 _IMT = _NILOYS.parent / "imtalker"
 
 from qwen_avatar import renderer_gate as RG                                          # noqa: E402
+from qwen_avatar import renderer_regions as RR                                       # noqa: E402
 from qwen_avatar.dataset import atomic_write_text                                   # noqa: E402
 from qwen_avatar.emotion import NULL_IDX, NUM_EMOTIONS, eased_offset, offset_table   # noqa: E402
 from qwen_avatar.monitor import Log, fmt_s, gpu_line                                 # noqa: E402
@@ -285,6 +287,9 @@ def bank_hash(args, stage):
     # find step == steps and silently train nothing)
     for k in ("blink_mode", "lower_face_weight", "mouth_face_weight", "upper_face_weight"):
         h.update(f"recipe_{k}={getattr(args, k, None)};".encode())
+    if stage == "final":          # only B2 has these; B1's hash (and with it every finished 05a) stays valid
+        for k in ("loss_map", "detail_widths", "detail_lr", "loss_l1", "loss_vgg_all", "loss_vgg_face", "loss_l1_face", "loss_temporal", "anchor_weight"):
+            h.update(f"recipe_{k}={getattr(args, k, None)};".encode())
     h.update(stage.encode())
     for f in (args.base, args.emotion_pack if stage == "final" else ""):
         if f:
@@ -562,6 +567,44 @@ def make_eval_set(bank, blink_len, open_ph, n_per=16, win=16, seed=1234):
     return torch.cat(M), torch.cat(PH), idx
 
 
+def make_detail_set(bank, active, open_ph, n: int = 6, seed: int = 4321):
+    """Motions of the full-resolution detail check: per label n frames with open eyes and n frames inside a blink (the phases the
+    change-based gate never looked at), from the held-out real LoRA output (final) or the real clips. -> M, PH, [(label, kind)]"""
+    rng, S = random.Random(seed), bank["seqs"]
+    M, PH, tag = [], [], []
+    for e in range(NUM_EMOTIONS):
+        ids = []
+        for cat in ((2,) if e == 0 else (1, 0)):
+            ids = [i for i in range(len(S[cat]["m"])) if (e == 0 or S[cat]["emo"][i] == e) and S[cat]["m"][i].shape[0] >= 4]
+            ids = [i for i in ids if S[cat]["val"][i]] or ids
+            if ids:
+                break
+        if not ids:
+            continue
+        for kind in ("open",) + (("blink",) if active else ()):
+            for k in range(n):
+                m = S[cat]["m"][rng.choice(ids)]
+                M.append(m[rng.randrange(m.shape[0])].float())
+                PH.append(open_ph if kind == "open" else active[int((k + 0.5) * len(active) / n)])
+                tag.append((e, kind))
+    return torch.stack(M), torch.tensor(PH, dtype=torch.long), tag
+
+
+@torch.no_grad()
+def detail_metrics(D, det, guard, device) -> dict:
+    """{emotion: {open | blink: {region: fine-texture match with the teacher at 512 px}}} (1 = the teacher's own detail)."""
+    M, PH, tag, T, regions = det
+    M = torch.max(torch.min(M, guard[1]), guard[0])
+    S = torch.cat([D(M[i:i + 8].to(device), PH[i:i + 8].to(device) if D.blink_emb is not None else None).float().clamp(0, 1).cpu()
+                   for i in range(0, len(M), 8)]).numpy()
+    out = {}
+    for e, kind in dict.fromkeys(tag):
+        ids = [i for i, t in enumerate(tag) if t == (e, kind)]
+        out.setdefault(str(e), {})[kind] = {r: RR.detail_match(S[ids], T[ids].float().numpy() / 255.0, regions[r])
+                                            for r in ("eyes", "upper", "lower", "sides")}
+    return out
+
+
 class Sampler:
     """Draws CONSECUTIVE frame pairs (t, t+1) from the bank's sequences: the pair gives the temporal-pair
     loss its (student change, teacher change) target and keeps every sample a real trajectory piece
@@ -653,6 +696,16 @@ class Evaluator:
         self.ref_x, self.ref_img, self.open_ph = teacher.ref_x.detach().cpu(), teacher.ref.detach().cpu(), open_ph
         self.O = render_student(orig, self.M, self.PH, self.guard, device)      # the ORIGINAL narrow renderer
         self.orig_metrics = None
+        self.det = None
+
+    def set_detail(self, bank, teacher, regions512, log):
+        """Full-resolution detail check (open eyes and blinks), teacher frames as uint8 in memory."""
+        M, PH, tag = make_detail_set(bank, list(getattr(teacher, "blink_active", []) or []), self.open_ph)
+        Mg = torch.max(torch.min(M, self.guard[1]), self.guard[0])
+        T = torch.cat([(teacher.render(Mg[i:i + 4].to(self.device), PH[i:i + 4].to(self.device)) * 255).round().byte().cpu()
+                       for i in range(0, len(M), 4)])
+        self.det = (M, PH, tag, T, regions512)
+        log(f"detail check: {len(M)} teacher frames at 512 px (open eyes + blinks, every emotion)")
 
     def baseline(self, orig):
         """Metrics of the original narrow renderer on the same frames = the neutral-quality / identity
@@ -670,6 +723,8 @@ class Evaluator:
         if getattr(self, "O", None) is not None and "base" in self.idx["windows"]:
             flat = np.concatenate([np.asarray(w) for w in self.idx["windows"]["base"]])
             m["vs_orig"] = RG.psnr_np(S[flat].float().numpy(), self.O[flat].float().numpy())
+        if self.det is not None:
+            m["detail"] = detail_metrics(D, self.det, self.guard, self.device)
         # where the expression change sits: concentration inside the face regions (diffuse global warp ~1)
         m["localization"] = {}
         nref = self.idx["neutral_ref"]
@@ -797,6 +852,13 @@ def parse_args(argv=None):
     ap.add_argument("--mouth_face_weight", type=float, default=2.0,
                     help="face-loss weight of the lips themselves (1 = the previous mask). Measured on the 05c rerun: "
                          "the mouth / jaw is the region where the final renderer is furthest from its teacher")
+    ap.add_argument("--loss_map", default="regions", choices=["regions", "balanced"],
+                    help="regions: eyes / brows / mouth outlines of the neutral face only (B1, 05c up to V8: cheeks, sides and jaw "
+                         "edge got no masked loss, the eyes 3 %%). balanced: every region has a fixed share (renderer_regions.SHARES)")
+    ap.add_argument("--detail_widths", default="", help="e.g. 128,96,64,24: add a zero-initialised detail branch (64 .. 512 px) to the "
+                    "student (student/renderer.py); empty = the init's own network")
+    ap.add_argument("--detail_lr", type=float, default=0.0, help="peak learning rate of the detail branch (0 = --lr): it starts from "
+                    "zero while the rest of the network is already trained")
     ap.add_argument("--ema", type=float, default=0.999)
     ap.add_argument("--eval_every", type=int, default=1000)
     ap.add_argument("--eval_frames", type=int, default=16, help="frames per emotion in the evaluation set")
@@ -905,6 +967,12 @@ def main(argv=None):
             + (f"; the init {Path(a.init).name} was trained with '{prev}' -- the student re-fits to the new teacher frames"
                if prev and prev != teacher.blink_mode else ""))
     D, init_pack = load_student_renderer(a.init, device)
+    if a.detail_widths and D.detail is None:
+        from student.renderer import add_detail
+        n0 = D.num_params()
+        D = add_detail(D, [int(x) for x in a.detail_widths.split(",")])
+        log(f"detail branch {a.detail_widths} (64 .. 512 px) added: {n0:,} -> {D.num_params():,} params; starts as the init's exact frames")
+    student_cfg = asdict(D.cfg)
     frozen = frozen_state(orig)
     assert_frozen(D, frozen, f"--init {a.init}")
     blink_len = int(getattr(D.cfg, "blink_len", 0) or 0)
@@ -914,11 +982,25 @@ def main(argv=None):
     probe = torch.cat([m for m, v in zip(bank["seqs"][0]["m"], bank["seqs"][0]["val"]) if not v])
     mask, regions, ref_lm = face_mask(a.ref, teacher, probe, a.upper_face_weight, device, log,
                                       lower_weight=a.lower_face_weight, mouth_weight=a.mouth_face_weight)
+    regions512 = None
+    if ref_lm is not None:
+        ref_u8 = (teacher.ref[0].permute(1, 2, 0).cpu().numpy() * 255).round().astype(np.uint8)
+        regions512 = RR.loss_regions(ref_u8, ref_lm)
+    if a.loss_map == "balanced":
+        if regions512 is None:
+            raise SystemExit("--loss_map balanced needs the face landmarks of ref.jpeg (face_alignment)")
+        old = {k: float(mask[0, 0].cpu()[torch.from_numpy(v)].sum() / mask.sum()) for k, v in regions512.items()}
+        mask = torch.from_numpy(RR.balanced_map(regions512))[None, None].to(device)
+        log("loss map balanced: share of the masked loss " + ", ".join(
+            f"{k} {100 * float(mask[0, 0].cpu()[torch.from_numpy(v)].sum() / mask.sum()):.0f} % (was {100 * old[k]:.0f} %)"
+            for k, v in regions512.items()))
     guard = (bank["range_lo"], bank["range_hi"])
     log(f"range guard (raw motion, train range + 10 %): |lo| max {float(guard[0].abs().max()):.1f}, "
         f"hi max {float(guard[1].max()):.1f}")
 
     ev = Evaluator(bank, teacher, orig, regions, a, blink_len, open_ph, device, out, log)
+    if regions512 is not None:
+        ev.set_detail(bank, teacher, regions512, log)
     base_m = ev.baseline(orig)
     init_m, S0 = ev.metrics(D)
     init_m["vs_orig"] = RG.psnr_np(S0[np.concatenate(ev.idx["windows"]["base"])].float().numpy(),
@@ -935,7 +1017,11 @@ def main(argv=None):
 
     # ---- training state
     D.train()
-    opt = torch.optim.Adam([p for p in D.parameters() if p.requires_grad], lr=a.lr, betas=(0.9, 0.99))
+    groups = [{"params": [p for n, p in D.named_parameters() if p.requires_grad and not n.startswith("detail")], "mult": 1.0}]
+    if D.detail is not None:
+        groups.append({"params": [p for n, p in D.named_parameters() if p.requires_grad and n.startswith("detail")],
+                       "mult": (a.detail_lr or a.lr) / a.lr})
+    opt = torch.optim.Adam(groups, lr=a.lr, betas=(0.9, 0.99))
     ema = copy.deepcopy(D).eval()
     for p in ema.parameters():
         p.requires_grad_(False)
@@ -976,7 +1062,7 @@ def main(argv=None):
     D.train()
     while step < a.steps:
         for gr in opt.param_groups:
-            gr["lr"] = lr_at(step)
+            gr["lr"] = lr_at(step) * gr.get("mult", 1.0)
         M, PH, _cats = sampler.batch(a.batch)
         M = torch.cat([M.to(device), ref_x])                              # + the identity anchor: motion of ref.jpeg
         phs = None
@@ -1015,15 +1101,20 @@ def main(argv=None):
             assert_frozen(ema, frozen, f"step {step}")
             log(RG.format_gate(g, f"eval step {step} (EMA)") + f"\n   selection score {score:.4f}; localization " +
                 json.dumps({k_: round(v_, 2) for k_, v_ in m["localization"].items()}))
+            if m.get("detail"):
+                log("   detail match with the teacher (512 px; 1 = same lashes / iris / skin), open | blink: " + "; ".join(
+                    f"{RG.EMOTIONS[int(e)]} " + " ".join(f"{r} " + "|".join(f"{m['detail'][e][k_][r]:.2f}" for k_ in m["detail"][e])
+                                                        for r in ("eyes", "sides", "lower")) for e in sorted(m["detail"])))
             hist["evals"].append({"step": step, "pass": g["pass"], "score": score, "n_fail": len(g["failures"]),
                                   "failures": [c["name"] for c in g["failures"]], "psnr": m["psnr"],
-                                  "identity": m["identity"], "vs_orig": m["vs_orig"]})
-            pk = {"cfg": init_pack["cfg"], "model": {k_: v_.detach().cpu() for k_, v_ in ema.state_dict().items()},
+                                  "identity": m["identity"], "vs_orig": m["vs_orig"], "detail": m.get("detail")})
+            pk = {"cfg": student_cfg, "model": {k_: v_.detach().cpu() for k_, v_ in ema.state_dict().items()},
                   "step": step, "val_psnr": float(m["psnr"].get("data", {}).get("full", float("nan"))),
                   "emotion_renderer": {"marker": MARKER, "stage": a.stage, "teacher": str(a.teacher), "ref": str(a.ref),
                                        "blink_mode": teacher.blink_mode, "teacher_tone_fix": teacher.tone_fix,
                                        "orig": str(a.orig), "init": str(a.init),
-                                       "emotion_pack": str(a.emotion_pack), "bank": want, "gate_pass": g["pass"],
+                                       "emotion_pack": str(a.emotion_pack), "bank": want, "loss_map": a.loss_map,
+                                       "detail": m.get("detail"), "gate_pass": g["pass"],
                                        "score": score, "ref_landmarks": ref_lm, "frozen": list(FROZEN),
                                        "range_guard": [guard[0].tolist(), guard[1].tolist()]}}
             atomic_torch_save(pk, out / "packs" / f"step{step:06d}.pt")

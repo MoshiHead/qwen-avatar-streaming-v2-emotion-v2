@@ -15,7 +15,17 @@ B2_GEN_CFGS   = "1.0,1.25"     # guidance values of the LoRA output in the bank.
                               # expression at guidance 1 (05b probe strength 1.04); 2.0 would be ~2x, i.e. distorted teacher frames
                               # that B2 would learn. (The residual LoRAs gave ~0.75x at 1, hence 1.0,1.5,2.0 before.)
 B2_TRANS      = 600           # neutral <-> emotion crossfade sequences
-B2_LOSS_TEMPORAL = 5.0        # temporal-pair loss weight
+# Sharp eyes / blinks / sides of the face (first V8 run of 05c, 2026-12-26). That renderer drew the RIGHT AMOUNT of fine texture in
+# the wrong shape (match with the full renderer: eyes 0.42-0.48, surprise blink 0.02, sides 0.39-0.71). Causes: (1) its loss map gave
+# the eyes 3 % and the cheeks / under-eyes / sides / jaw edge 0 %; (2) its network has only 8-32 channels from 128 px up.
+B2_LOSS_MAP      = "balanced"      # fixed loss share per region: eyes 25, upper face 20, lower face 25, sides 25, background 5 %
+B2_DETAIL_WIDTHS = "128,96,64,24"  # extra blocks at 64 / 128 / 256 / 512 px; start = exactly the frames of the renderer it is added to
+B2_DETAIL_LR     = 5e-4            # the new blocks start from zero, the rest (B2_LR) is already trained
+B2_VGG_FACE      = 1.0             # face texture loss. The old weights (100 texture : 5 pixel) made the pixel and the motion loss
+B2_VGG_ALL       = 0.1             # 0.0002 % of the total, i.e. switched off. Now ~5 % pixel and ~2 % motion.
+B2_LOSS_L1_FACE  = 1500.0
+B2_LOSS_TEMPORAL = 1500.0
+B2_RESUME_FROM_PREVIOUS = True     # start from the finished 05c renderer of the old recipe when it is on this pod (else from B1)
 BLINK_MODE    = "delta"       # teacher blink composite. "replace" (what B1 / the earlier B2 used) overwrites the eye ellipses
                               # with the NEUTRAL blink latent: that draws a SECOND eyebrow on happy / surprise (the ellipse
                               # reaches the neutral brow height) and neutral eyes on every emotion. "delta" only adds the
@@ -30,8 +40,6 @@ PACK_OFFSET   = 0.0           # display offset written into a TUNED COPY of the 
 PACK_CLAMP    = 35.0          # motion clamp of the tuned copy (None = keep 16). 05b's diagnose: raw motion is far inside
                               # the renderer-safe range (22.8 vs 31.8) while the clamp of 16 flattens happy / surprise /
                               # disgust peaks, i.e. holds the mouth pose instead of letting it move with the speech.
-LOWER_FACE_WEIGHT = 3.0       # B2 face-loss weight of the open-mouth / teeth / chin area (0 = the previous mask; 05c rerun: 1.0)
-MOUTH_FACE_WEIGHT = 2.0       # B2 face-loss weight of the lips themselves (1 = the previous mask)
 
 @@FINAL_TEST_BLOCK@@
 # ============================================================================
@@ -60,6 +68,10 @@ crossfades neutral ↔ emotion (0.3-1.5 s) · ≤ ~10 % synthetic offsets. Start
 base_frame` stay frozen at `renderer_narrow.pt`'s values (the script refuses to continue otherwise). A **range guard**
 (raw motion range of the bank, stored in the renderer and applied by the engine) keeps the renderer from ever seeing a
 motion it was not trained on, the suspected cause of the happy / surprise flicker.
+
+**Sharp eyes, blinks and face edge.** Every face region has a fixed share of the loss (`renderer_regions.py`) and the renderer has
+an extra high-resolution branch (`student/renderer.py`). Every evaluation prints `detail match with the teacher` at 512 px, open
+eyes and blinks: **the eye numbers must climb within the first 3000 steps; if they do not, interrupt the run and send the log.**
 
 **Gates.** B2 gate (every evaluation; no renderer is written unless one passes) → **video gate** on the rendered
 comparison videos (same audio, same motion): expression transfer / shape per region vs the teacher, teacher visibility,

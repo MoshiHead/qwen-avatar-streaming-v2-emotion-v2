@@ -34,6 +34,7 @@ if str(_NILOYS) not in sys.path:
     sys.path.insert(0, str(_NILOYS))
 
 from qwen_avatar import renderer_gate as RG                                          # noqa: E402
+from qwen_avatar import renderer_regions as RR                                       # noqa: E402
 from qwen_avatar.dataset import atomic_write_text                                    # noqa: E402
 from qwen_avatar.emotion import NULL_IDX, emotion_name, load_emotion_student, offset_table  # noqa: E402
 from qwen_avatar.emotion_preview import (_label, audio_features, load_renderer,      # noqa: E402
@@ -103,6 +104,29 @@ def video_metrics(T, O, S, n, regions):
     return res
 
 
+@torch.no_grad()
+def detail_on_clip(D, teacher, mot, regions512, device, n=6) -> dict:
+    """Fine-texture match with the teacher at 512 px on n frames per emotion of this clip, once with open eyes and once inside
+    a blink (a short clip may contain no blink at all, so the blink phases are drawn on purpose)."""
+    g = getattr(D, "range_guard", None)
+    active = list(getattr(teacher, "blink_active", []) or [])
+    kinds = {"open": [int(getattr(teacher, "open_idx", 0))] * n}
+    if active:
+        kinds["blink"] = [active[int((k + 0.5) * len(active) / n)] for k in range(n)]
+    out = {}
+    for e in range(mot.shape[0]):
+        m = mot[e][np.linspace(0, mot.shape[1] - 1, n).round().astype(int)].to(device, torch.float32)
+        if g is not None:
+            m = torch.max(torch.min(m, g[1].to(device)), g[0].to(device))
+        for kind, ph in kinds.items():
+            ph = torch.tensor(ph, dtype=torch.long, device=device)
+            T = torch.cat([teacher.render(m[i:i + 2], ph[i:i + 2]).float().cpu() for i in range(0, n, 2)]).numpy()
+            S = torch.cat([D(m[i:i + 2], ph[i:i + 2] if getattr(D, "blink_emb", None) is not None else None).float().clamp(0, 1).cpu()
+                           for i in range(0, n, 2)]).numpy()
+            out.setdefault(str(e), {})[kind] = {r: RR.detail_match(S, T, regions512[r]) for r in ("eyes", "upper", "lower", "sides")}
+    return out
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--base", required=True)
@@ -167,19 +191,25 @@ def main():
         write_comparisons(out, Path(wav).stem, n, T, O, S, pcm16, a.tile, write_video)
         gate_in.append((Path(wav).stem, T, O, S, n, mot))
         print(f"[videos] {Path(wav).name}: 5 comparison videos + contact sheet in {out}", flush=True)
-    return finish(a, out, gate_in, teacher, face_mask, dev, cfg, off)
+    return finish(a, out, gate_in, teacher, face_mask, dev, cfg, off, D_fin, D_orig)
 
 
-def finish(a, out, gate_in, teacher, face_mask, dev, cfg, off):
+def finish(a, out, gate_in, teacher, face_mask, dev, cfg, off, D_fin=None, D_orig=None):
     """Gate on the rendered videos, per clip; the final renderer must pass every one, the original's
     numbers are printed for comparison. Exit 3 on failure."""
     probe = gate_in[0][5].reshape(-1, 32)                       # the clip's own motion (variance-mask fallback only)
-    _w, regions, _lm = face_mask(a.ref, teacher, probe, 1.5, dev, lambda *p: print("[videos]", *p, flush=True))
+    _w, regions, lm = face_mask(a.ref, teacher, probe, 1.5, dev, lambda *p: print("[videos]", *p, flush=True))
+    regions512 = None
+    if lm is not None and D_fin is not None:
+        regions512 = RR.loss_regions((teacher.ref[0].permute(1, 2, 0).cpu().numpy() * 255).round().astype(np.uint8), lm)
     th = dict(RG.DEFAULT_THRESHOLDS)
     report = {"cfg": cfg, "offset": off, "clips": {}}
     all_pass = True
     for stem, T, O, S, n, _mot in gate_in:
         res = video_metrics(T, O, S, n, regions)
+        if regions512 is not None:
+            res["final"]["detail"] = detail_on_clip(D_fin, teacher, _mot, regions512, dev)
+            res["original"]["detail"] = detail_on_clip(D_orig, teacher, _mot, regions512, dev)
         # 'video' transfer: the neutral-label run is the reference, so judge the teacher's own change too
         g = RG.check_gate(res["final"], res["original"], th, transfer_sets=("video",), vis_sets=("video",),
                           energy_sets=("video",), stage="videos")
