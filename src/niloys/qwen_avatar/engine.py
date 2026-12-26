@@ -16,6 +16,12 @@ try19 sampler and CUDA graph; every step computes [original, emotion] rows and r
 original + cfg * (emotion - original). The label / guidance / strength live in model buffers, so
 set_emotion() switches live without re-capturing the graph (applied by the producer thread between
 steps, with the barge-in crossfade). Without `emotion_pack` nothing changes.
+
+Idle hold (2026-12-26). The student remembers 128 steps (10.24 s). When a silence lasts longer, no speech is left in that
+memory. The original adapter stays calm then; with an emotion pack (trained on clips that are all speech) the lips start to move
+by themselves, up to the motion of real speech, and the next words are articulated too weakly. So after `idle_hold_s` of silence the student's
+state is frozen at that calm moment: the face rests (the renderer keeps blinking) and the next words start from a state that
+still holds the last speech.
 """
 from __future__ import annotations
 
@@ -48,7 +54,10 @@ class AudioMotionEngine:
                  motion_gain: float | None = None, blend_frames: int = 6, warmup: bool = True,
                  emotion_pack: str | None = None, emotion: str | None = None,
                  emotion_cfg: float | None = None, emotion_strength: float | None = None,
-                 emotion_offset: float | None = None, emotion_clamp: float | None = None):
+                 emotion_offset: float | None = None, emotion_clamp: float | None = None,
+                 idle_hold_s: float = 0.0):
+        self.idle_steps = int(np.ceil(float(idle_hold_s) / 0.08)) if idle_hold_s and idle_hold_s > 0 else 0     # 0 = off (offline tools); the service: 1 s
+        self._quiet, self._idle = 0, None
         self.device = torch.device(device)
         if self.device.type == "cuda" and self.device.index is None:
             # "cuda" -> "cuda:N": torch.cuda.set_device() (used by the service's producer
@@ -148,6 +157,7 @@ class AudioMotionEngine:
         return lo, hi
 
     def reset(self) -> None:
+        self._quiet, self._idle = 0, None
         self.fx.reset()
         self.ctx.reset()
         self.holder.stream_state = None
@@ -160,11 +170,44 @@ class AudioMotionEngine:
         if self.emotion_pack and self._emo_pending is not None:
             self._apply_emotion()
         x = torch.from_numpy(np.ascontiguousarray(pcm, dtype=np.float32)).to(self.device)
-        z = self.ctx.push(self.fx.step(x))
-        motion, _info = self.sampler(self.holder, z, 2)
+        z = self.ctx.push(self.fx.step(x))                  # always: the encoder stays in sync with the audio
+        motion = self._student_step(z, quiet=float(np.sqrt(np.mean(np.square(pcm, dtype=np.float64)))) < self.IDLE_RMS)
         if self.emotion_pack:
             motion = self._display_offset(motion)
         self.timing["feat_student_ms"] = (time.perf_counter() - t0) * 1000.0
+        return motion
+
+    IDLE_RMS = 0.003                                         # ~ -50 dBFS: digital silence and the TTS noise floor
+    idle_steps, _quiet, _idle = 0, 0, None                   # hold off unless the constructor sets it
+    _IDLE_KEYS = (t19.K_KEY, t19.V_KEY, t19.F_KEY, t19.PM_KEY, t19.N_KEY, "_student_gain_mu")
+
+    def _student_step(self, z: torch.Tensor, quiet: bool) -> torch.Tensor:
+        """One student step, with the idle hold (module docstring): from the idle_steps-th silent step on, every step is computed
+        from the same state and the same input, so nothing can build up."""
+        self._quiet = self._quiet + 1 if quiet else 0
+        if not quiet:
+            self._idle = None
+        elif self.idle_steps and self._idle is None and self._quiet >= self.idle_steps and isinstance(self.holder.stream_state, dict):
+            ss = self.holder.stream_state
+            self._idle = ({k: ss[k] for k in self._IDLE_KEYS if k in ss}, z.clone())
+            self.force_blend()                               # glide into the resting pose
+        if self._idle is None:
+            return self.sampler(self.holder, z, 2)[0]
+        state, z0 = self._idle
+        # both frames of the pair must be the same pose, or the pair would repeat as a 12.5 Hz flicker: the sampler runs without
+        # its crossfade, the pose is averaged, then the running crossfade is applied to it
+        ss = self.holder.stream_state
+        left, start, last = int(ss.get(t19.BLEND_LEFT, 0) or 0), ss.get(t19.BLEND_FROM), ss.get(t19.LAST_KEY)
+        self.holder.stream_state = {**ss, t19.BLEND_LEFT: 0, t19.BLEND_FROM: None}
+        motion = self.sampler(self.holder, z0, 2)[0]
+        motion = motion.mean(0, keepdim=True).expand_as(motion).clone()
+        if left > 0 and start is not None:
+            w = ((torch.arange(2, device=motion.device) + self.blend_frames - left + 1) / self.blend_frames).clamp(0, 1)[:, None]
+            w = (w * w * (3.0 - 2.0 * w)).to(motion.dtype)
+            motion = start.view(1, -1).to(motion.dtype) * (1.0 - w) + motion * w
+            left = max(0, left - 2)
+        self.holder.stream_state = {**self.holder.stream_state, **state, t19.LAST_KEY: motion[-1].detach().clone(),
+                                    t19.BLEND_LEFT: left, t19.BLEND_FROM: start if left > 0 else None}
         return motion
 
     # ------------------------------------------------------------ emotion (optional)
@@ -207,6 +250,8 @@ class AudioMotionEngine:
                 self.emo[k] = req[k]
         self.model.set_runtime(emotion=self.emo["emotion"], cfg_scale=self.emo["cfg"],
                                strength=self.emo["strength"], clamp=self.emo.get("clamp"))
+        if changed:
+            self._quiet, self._idle = 0, None               # let the new face settle, then hold it
         if changed and req.get("blend"):
             self.force_blend()
         print(f"[qwen_avatar] emotion -> {self.emotion_info()}", flush=True)

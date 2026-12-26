@@ -54,4 +54,4 @@ elif [ -n "${AVATAR_EMOTION_PREDICTOR:-}" ]; then
 fi
 exec "$PY" -u -m qwen_avatar.service --student "$ADAPTER" --renderer "$RENDERER" \
   --mimi "$W/mimi.safetensors" --host "${AVATAR_HOST:-127.0.0.1}" --port "${AVATAR_PORT:-8999}" \
-  ${EMO_ARGS[@]+"${EMO_ARGS[@]}"} "$@"
+  --idle_hold_s "${AVATAR_IDLE_HOLD_S:-1.0}" ${EMO_ARGS[@]+"${EMO_ARGS[@]}"} "$@"

@@ -355,6 +355,11 @@ number of steps: only the map changed -> error left / right side 4.65 / 3.80 -> 
 4.68 -> 3.98, brows and mouth unchanged; only the network changed (eye area) -> error 3.36 -> 2.91, match 0.855 -> 0.892. The gate and the video gate compare the fine texture at 512 px with open eyes **and**
 inside blinks (`detail/...` checks; before: 256 px, open eyes only). Only 05c has to run again, not 05a or 05b.
 
+**Lips in silence (live service, 2026-12-26).** With an emotion pack the lips started to move by themselves in long pauses: the
+student remembers 10.24 s, the emotion clips are all speech, and a memory full of silence was never trained. The service now
+freezes the student's state after `--idle_hold_s` (`AVATAR_IDLE_HOLD_S`, default 1 s, 0 = off) of silence; blinks go on. No
+retraining. Test: `tools/dev/test_idle_hold_cpu.py`.
+
 **Gates** (`qwen_avatar.renderer_gate`; thresholds in `DEFAULT_THRESHOLDS`): per emotion and region (brows, eyes,
 mouth) *transfer* (the student's change relative to the teacher's, 0.7-1.6) and *shape* (cosine ≥ 0.7); teacher
 visibility; neutral-talking PSNR and the identity anchor vs the original renderer; frame-to-frame *spike*, *jerk*
