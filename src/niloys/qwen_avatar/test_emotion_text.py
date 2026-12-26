@@ -398,11 +398,19 @@ class ChallengeSetTests(unittest.TestCase):
         key = lambda r: "".join(c for c in r["user"].lower() if c.isalnum())                                          # noqa: E731
         talks = read("emotion_conversations.jsonl")
         tests = {key(r) for r in live + rules + talks + read("emotion_challenge.jsonl")}
-        self.assertEqual({r["conv"] for r in talks if r["set"] == "live"}, {"live_2026-12-26", "live_2026-12-26b"})
+        self.assertEqual({r["conv"] for r in talks if r["set"] == "live"}, {"live_2026-12-26", "live_2026-12-26b", "live_2026-12-26c"})
         self.assertGreaterEqual(len({r["conv"] for r in talks}), 13)
         self.assertTrue(all(c["text"] and c["ok"] and set(c["ok"]) <= set(ET.LABELS) for r in talks for c in r["clauses"]))
         self.assertEqual(tests & {key(r) for r in seed}, set())       # the tests are never trained on
         self.assertEqual(len({key(r) for r in seed}), len(seed))
+
+    def test_unfinished_speech_set(self):
+        rows = [json.loads(x) for x in (HERE / "emotion_challenge_cutoff.jsonl").read_text(encoding="utf-8").splitlines()]
+        self.assertGreaterEqual(len(rows), 90)
+        self.assertEqual({r["kind"] for r in rows}, {"open", "event", "aiden", "opener"})
+        self.assertTrue(all("neutral" in r["ok"] for r in rows if r["kind"] == "open"))
+        self.assertEqual({r["ok"][0] for r in rows if r["kind"] == "event"}, set(ET.LABELS) - {"neutral"})
+        self.assertEqual(len({(r["user"], r["response"]) for r in rows}), len(rows))
 
     def test_starter_replies_do_not_give_the_emotion_away(self):
         import tempfile
@@ -413,11 +421,21 @@ class ChallengeSetTests(unittest.TestCase):
             val = [json.loads(x) for x in (Path(d) / "val.jsonl").read_text(encoding="utf-8").splitlines()]
         self.assertEqual(n["train"], len(rows))
         self.assertEqual({(r["user"], r["response"]) for r in rows} & {(r["user"], r["response"]) for r in val}, set())
-        check = [json.loads(x) for f in (ST.CHECK_FILE, ST.RULES_FILE, ST.TALKS_FILE) for x in f.read_text(encoding="utf-8").splitlines()]
-        self.assertEqual({r["user"] for r in rows + val} & {r["user"] for r in check}, set())
+        check = [json.loads(x) for f in (ST.CHECK_FILE, ST.RULES_FILE, ST.TALKS_FILE, ST.CUTOFF_FILE) for x in f.read_text(encoding="utf-8").splitlines()]
+        plain = lambda r: "".join(c for c in r["user"].lower() if c.isalnum())                                       # noqa: E731
+        self.assertEqual({plain(r) for r in rows + val} & {plain(r) for r in check}, set())
+        # unfinished speech: calm without an event, the feeling stays with one, and "Oh," alone never gets Aiden's later mood
+        cut = [r for r in rows if r["id"].startswith("seed_cutoff")]
+        self.assertGreater(len({r["user"] for r in cut}), 300)
+        self.assertEqual({r["emotion"] for r in cut}, {"neutral"})
+        self.assertEqual({r["emotion"] for r in rows if r["id"].startswith("seed_event")}, set(ET.LABELS) - {"neutral"})
+        self.assertFalse([r for r in rows if r.get("own") and r["emotion"] == "neutral"])
         both = {r["user"] for r in rows if r["emotion"] == "angry"} & {r["user"] for r in rows if r["emotion"] == "neutral"}
         self.assertGreater(len(both), 30)                             # same message, vague reply = angry, practical reply = neutral
         from qwen_avatar.train_emotion_predictor import normalise_rows
+        self.assertFalse([p for r in normalise_rows([r for r in rows if r.get("own")]) for p in r["prefixes"]
+                          if len(p.split()) <= 2 and p.endswith(",")])
+        self.assertEqual(normalise_rows([{"emotion": "sad", "user": "My dog died.", "response": "Oh, I am so very sorry."}])[0]["prefixes"][0], "Oh,")
         turns = [r for r in rows if r["id"].startswith("seed_turn")]
         self.assertGreater(len(turns), 400)
         self.assertTrue(all(len(r["prefixes"]) == 1 for r in normalise_rows(turns)))      # a calm start never gets the later label

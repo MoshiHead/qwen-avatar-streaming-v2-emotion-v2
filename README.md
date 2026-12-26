@@ -476,9 +476,9 @@ the new face needed 1-2 s; the crossfade also started from a frozen pose. The se
 `--warm_emotions` (`AVATAR_WARM_EMOTIONS`, default 1). Test: `tools/dev/test_auto_emotion_cpu.py`.
 
 **Starter predictor.** Without a trained predictor, notebook 04 trains a small one itself, once (`qwen_avatar.emotion_starter`:
-base classifier + hand-written messages and replies in `emotion_seed.jsonl` / `emotion_seed_replies.json`; about 25 min on a
+base classifier + hand-written messages and replies in `emotion_seed.jsonl` / `emotion_seed_replies.json`; about 45 min on a
 CPU). Checks, never trained on: `emotion_challenge_live.jsonl` (120, polite replies) and `emotion_challenge_rules.jsonl` (63,
-rules 1, 3 and 4) and `emotion_conversations.jsonl` (two live conversations + 17 multi-turn ones, every clause judged); test any
+rules 1, 3 and 4) and `emotion_conversations.jsonl` (three live conversations + 17 multi-turn ones, every clause judged) and `emotion_challenge_cutoff.jsonl` (117 replies around unfinished speech: a few words without an event stay neutral, a clear event keeps its emotion); test any
 pack with `python -m qwen_avatar.emotion_starter --check PACK --device cpu`. Aiden's previous reply is not an input: live, its
 mood leaked into the next reply. An emotion whose probability falls below 1/6 (chance) returns to neutral. Search order in notebook 04:
 `EMOTION_PREDICTOR_PATH` / `_REPO` / `_FILE`, notebook 08's export on the volume, `EMOTION_MODELS_REPO`, starter. The Emotion cell lists the

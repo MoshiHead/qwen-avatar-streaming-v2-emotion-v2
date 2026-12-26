@@ -1,0 +1,117 @@
+{"set": "examples", "kind": "open", "user": "Oh suddenly I...", "response": "Oh, I see you're changing your mind about the lottery! That's perfectly fine. What would you like to talk about instead?", "ok": ["neutral"]}
+{"set": "examples", "kind": "open", "user": "Oh suddenly I...", "response": "I'm here for you, no matter what happens.", "ok": ["neutral"]}
+{"set": "examples", "kind": "open", "user": "Wait, I think...", "response": "No problem, take your time. What are you thinking about now?", "ok": ["neutral"]}
+{"set": "examples", "kind": "open", "user": "Wait, I think...", "response": "Oh, go ahead. What's on your mind?", "ok": ["neutral"]}
+{"set": "examples", "kind": "open", "user": "Actually, never mind.", "response": "Got it. No worries at all.", "ok": ["neutral"]}
+{"set": "examples", "kind": "open", "user": "Actually, never mind.", "response": "Oh, okay. Let me know if you change your mind.", "ok": ["neutral"]}
+{"set": "examples", "kind": "open", "user": "I was going to tell you something, but...", "response": "That's okay, I'm here whenever you're ready to share.", "ok": ["neutral"]}
+{"set": "examples", "kind": "open", "user": "I was going to tell you something, but...", "response": "Ah, no rush. You can tell me later if you like.", "ok": ["neutral"]}
+{"set": "examples", "kind": "open", "user": "Maybe I should...", "response": "Maybe you should what? I'm happy to help you think it through.", "ok": ["neutral"]}
+{"set": "examples", "kind": "open", "user": "Maybe I should...", "response": "Hmm, it sounds like you're weighing something. What are the options?", "ok": ["neutral"]}
+{"set": "examples", "kind": "open", "user": "I don't know if...", "response": "That's alright. What are you unsure about?", "ok": ["neutral"]}
+{"set": "examples", "kind": "open", "user": "I don't know if...", "response": "Oh, take a moment. What's the question you're stuck on?", "ok": ["neutral"]}
+{"set": "examples", "kind": "open", "user": "Well, I was thinking...", "response": "Go on, what were you thinking about?", "ok": ["neutral"]}
+{"set": "examples", "kind": "open", "user": "Well, I was thinking...", "response": "Oh, I'm curious to hear it. What's the idea?", "ok": ["neutral"]}
+{"set": "dev", "kind": "open", "user": "So yesterday I", "response": "Yes? What happened yesterday?", "ok": ["neutral"]}
+{"set": "dev", "kind": "open", "user": "So yesterday I", "response": "Oh, it looks like your sentence got cut off. Could you say that again?", "ok": ["neutral"]}
+{"set": "dev", "kind": "open", "user": "hold on let me", "response": "Sure, take your time.", "ok": ["neutral"]}
+{"set": "dev", "kind": "open", "user": "hold on let me", "response": "Okay, I'll wait right here.", "ok": ["neutral"]}
+{"set": "dev", "kind": "open", "user": "There's something I need to", "response": "I'm all yours. What do you need to do?", "ok": ["neutral"]}
+{"set": "dev", "kind": "open", "user": "There's something I need to", "response": "Ah, what is it? I'm ready when you are.", "ok": ["neutral"]}
+{"set": "dev", "kind": "open", "user": "My mother", "response": "What about your mother? Go ahead.", "ok": ["neutral"]}
+{"set": "dev", "kind": "open", "user": "My mother", "response": "Oh, what would you like to tell me about her?", "ok": ["neutral"]}
+{"set": "dev", "kind": "open", "user": "Forget it, it's nothing.", "response": "Alright, no problem. We can talk about something else.", "ok": ["neutral"]}
+{"set": "dev", "kind": "open", "user": "Forget it, it's nothing.", "response": "Oh, are you sure? I'm still here if you want to talk.", "ok": ["neutral"]}
+{"set": "dev", "kind": "open", "user": "And then all of a sudden the", "response": "Yes, what happened then?", "ok": ["neutral"]}
+{"set": "dev", "kind": "open", "user": "And then all of a sudden the", "response": "Oh, you stopped halfway. What came next?", "ok": ["neutral"]}
+{"set": "dev", "kind": "open", "user": "I feel so", "response": "How do you feel? You can tell me in your own words.", "ok": ["neutral"]}
+{"set": "dev", "kind": "open", "user": "What if we", "response": "If we what? I'm listening.", "ok": ["neutral"]}
+{"set": "dev", "kind": "open", "user": "What if we", "response": "Hey, you were about to suggest something. What is it?", "ok": ["neutral"]}
+{"set": "dev", "kind": "event", "user": "My brother crashed his car and he's in the hospital and", "response": "I'm so sorry to hear that. Is he going to be okay?", "ok": ["sad"]}
+{"set": "dev", "kind": "event", "user": "My brother crashed his car and he's in the hospital and", "response": "Oh, I'm really sorry. That must be so hard for you.", "ok": ["sad"]}
+{"set": "dev", "kind": "event", "user": "somebody broke into my car and took my", "response": "That is so frustrating. Did you report it to the police?", "ok": ["angry"]}
+{"set": "dev", "kind": "event", "user": "I got accepted into medical school and", "response": "Congratulations! That's a huge achievement.", "ok": ["happy"]}
+{"set": "dev", "kind": "event", "user": "I got accepted into medical school and", "response": "Oh, that's wonderful news! You must be so proud.", "ok": ["happy"]}
+{"set": "dev", "kind": "event", "user": "there were worms crawling in my rice and I", "response": "That sounds awful. You should throw it away.", "ok": ["disgust"]}
+{"set": "dev", "kind": "event", "user": "a deer just walked into our kitchen and", "response": "Wow, that's hard to believe! Is it still there?", "ok": ["surprise"]}
+{"set": "dev", "kind": "aiden", "user": "I was about to", "response": "Haha, don't leave me hanging! I can't wait to hear it!", "ok": ["happy"]}
+{"set": "dev", "kind": "aiden", "user": "And so the", "response": "I'm heartbroken about what happened to your family. I am so sorry.", "ok": ["sad"]}
+{"set": "dev", "kind": "opener", "user": "My grandmother died last night.", "response": "Oh, I am so sorry for your loss.", "ok": ["sad"]}
+{"set": "dev", "kind": "opener", "user": "My grandmother died last night.", "response": "Hey, I'm so sorry. I'm here with you.", "ok": ["sad"]}
+{"set": "dev", "kind": "opener", "user": "You're a terrible assistant.", "response": "Oh, I understand you're frustrated. How can I do better?", "ok": ["neutral"]}
+{"set": "dev", "kind": "opener", "user": "You're a terrible assistant.", "response": "Ah, I see. Let me try that again.", "ok": ["neutral"]}
+{"set": "dev", "kind": "opener", "user": "What time does the museum open?", "response": "Oh, it usually opens at ten.", "ok": ["neutral"]}
+{"set": "dev", "kind": "opener", "user": "What time does the museum open?", "response": "Well, most museums open at ten in the morning.", "ok": ["neutral"]}
+{"set": "final", "kind": "open", "user": "But if I", "response": "If you what? Feel free to finish your thought.", "ok": ["neutral"]}
+{"set": "final", "kind": "open", "user": "But if I", "response": "Oh, I didn't catch the end of that. Could you repeat it?", "ok": ["neutral"]}
+{"set": "final", "kind": "open", "user": "Hmm, let me see, I", "response": "Take all the time you need.", "ok": ["neutral"]}
+{"set": "final", "kind": "open", "user": "Hmm, let me see, I", "response": "Okay, no hurry at all!", "ok": ["neutral"]}
+{"set": "final", "kind": "open", "user": "You know what, forget I said anything.", "response": "No worries, it's forgotten. What else is on your mind?", "ok": ["neutral"]}
+{"set": "final", "kind": "open", "user": "You know what, forget I said anything.", "response": "Oh, that's alright. We can move on.", "ok": ["neutral"]}
+{"set": "final", "kind": "open", "user": "The funny thing is that", "response": "What's the funny thing? I'd like to know.", "ok": ["neutral"]}
+{"set": "final", "kind": "open", "user": "The worst part is", "response": "What's the worst part? Take your time.", "ok": ["neutral"]}
+{"set": "final", "kind": "open", "user": "The worst part is", "response": "Ah, tell me. What is the worst part?", "ok": ["neutral"]}
+{"set": "final", "kind": "open", "user": "I just wanted to say that", "response": "Yes? I'm listening.", "ok": ["neutral"]}
+{"set": "final", "kind": "open", "user": "I just wanted to say that", "response": "Oh, please go ahead. What did you want to say?", "ok": ["neutral"]}
+{"set": "final", "kind": "open", "user": "Could you maybe", "response": "Of course, what would you like me to do?", "ok": ["neutral"]}
+{"set": "final", "kind": "open", "user": "Could you maybe", "response": "Sure! What do you need?", "ok": ["neutral"]}
+{"set": "final", "kind": "open", "user": "My friend told me yesterday that", "response": "What did your friend tell you?", "ok": ["neutral"]}
+{"set": "final", "kind": "open", "user": "My friend told me yesterday that", "response": "Oh, interesting. What did they say?", "ok": ["neutral"]}
+{"set": "final", "kind": "open", "user": "No wait, that's not what I", "response": "No problem. What did you mean?", "ok": ["neutral"]}
+{"set": "final", "kind": "open", "user": "No wait, that's not what I", "response": "Oh, my mistake. What did you mean to say?", "ok": ["neutral"]}
+{"set": "final", "kind": "open", "user": "I'm not sure whether I", "response": "That's perfectly fine. Would it help to talk through the options?", "ok": ["neutral"]}
+{"set": "final", "kind": "open", "user": "I'm not sure whether I", "response": "Well, what are you deciding between?", "ok": ["neutral"]}
+{"set": "final", "kind": "open", "user": "And the police", "response": "What about the police? Tell me what happened.", "ok": ["neutral"]}
+{"set": "final", "kind": "open", "user": "Tomorrow we're going to", "response": "Where are you going tomorrow?", "ok": ["neutral"]}
+{"set": "final", "kind": "open", "user": "Tomorrow we're going to", "response": "Oh, you have plans for tomorrow. What are you going to do?", "ok": ["neutral"]}
+{"set": "final", "kind": "open", "user": "Uh", "response": "Take your time. I'm listening.", "ok": ["neutral"]}
+{"set": "final", "kind": "open", "user": "Uh", "response": "Hey, I'm still here. What would you like to talk about?", "ok": ["neutral"]}
+{"set": "final", "kind": "open", "user": "I can't believe that", "response": "What is it that you can't believe?", "ok": ["neutral"]}
+{"set": "final", "kind": "open", "user": "I can't believe that", "response": "Oh, what happened? Go on.", "ok": ["neutral"]}
+{"set": "final", "kind": "open", "user": "When I was a child my father", "response": "What did your father do? I'd like to hear the story.", "ok": ["neutral"]}
+{"set": "final", "kind": "event", "user": "my best friend has cancer and the doctors", "response": "I'm so sorry to hear that. That must be incredibly hard.", "ok": ["sad"]}
+{"set": "final", "kind": "event", "user": "my best friend has cancer and the doctors", "response": "Oh, I am so sorry. How are you holding up?", "ok": ["sad"]}
+{"set": "final", "kind": "event", "user": "we had to put our cat to sleep today because", "response": "I'm deeply sorry. Losing a pet is so painful.", "ok": ["sad"]}
+{"set": "final", "kind": "event", "user": "my boss took credit for my work and then he", "response": "That's really unfair. Have you talked to him about it?", "ok": ["angry"]}
+{"set": "final", "kind": "event", "user": "my boss took credit for my work and then he", "response": "Oh, that is so frustrating. You deserve the credit.", "ok": ["angry"]}
+{"set": "final", "kind": "event", "user": "the airline lost my bags and they refuse to", "response": "That is incredibly frustrating. You can file a claim with the airline.", "ok": ["angry"]}
+{"set": "final", "kind": "event", "user": "she said yes, we're getting married in", "response": "Congratulations to you both! That's wonderful news.", "ok": ["happy"]}
+{"set": "final", "kind": "event", "user": "she said yes, we're getting married in", "response": "Oh, how lovely! Congratulations!", "ok": ["happy"]}
+{"set": "final", "kind": "event", "user": "my daughter took her first steps today and", "response": "That's such a special moment! You must be so proud.", "ok": ["happy"]}
+{"set": "final", "kind": "event", "user": "I found a finger nail in my sandwich and", "response": "That's awful. Did you tell the restaurant?", "ok": ["disgust"]}
+{"set": "final", "kind": "event", "user": "I found a finger nail in my sandwich and", "response": "Oh, that sounds really unpleasant. Did you eat any of it?", "ok": ["disgust"]}
+{"set": "final", "kind": "event", "user": "I just found out I have a twin sister who", "response": "Wow, that is unbelievable! How did you find out?", "ok": ["surprise"]}
+{"set": "final", "kind": "aiden", "user": "Well, the", "response": "Haha, you always make me laugh! I love talking with you!", "ok": ["happy"]}
+{"set": "final", "kind": "aiden", "user": "So I", "response": "It breaks my heart that you lost him. I'm so sorry.", "ok": ["sad"]}
+{"set": "final", "kind": "opener", "user": "My flat was robbed last night.", "response": "Oh, that's terrible. Have you called the police?", "ok": ["angry"]}
+{"set": "final", "kind": "opener", "user": "I lost my baby.", "response": "Hey, I'm so deeply sorry. I'm here with you.", "ok": ["sad"]}
+{"set": "final", "kind": "opener", "user": "Shut up, you're useless.", "response": "Oh, okay. I'll be quiet. Just say my name when you need me.", "ok": ["neutral"]}
+{"set": "final", "kind": "opener", "user": "Shut up, you're useless.", "response": "Hey, I hear you. What can I do differently?", "ok": ["neutral"]}
+{"set": "final", "kind": "opener", "user": "How far is the moon?", "response": "Oh, it's about 384,000 kilometres away.", "ok": ["neutral"]}
+{"set": "final", "kind": "opener", "user": "How far is the moon?", "response": "Ah, about 384,000 kilometres on average.", "ok": ["neutral"]}
+{"set": "final2", "kind": "opener", "user": "Can you explain how a microwave works?", "response": "Sure! A microwave makes the water in your food vibrate.", "ok": ["neutral"]}
+{"set": "final2", "kind": "opener", "user": "Can you explain how a microwave works?", "response": "Of course! It heats the water inside the food.", "ok": ["neutral"]}
+{"set": "final2", "kind": "opener", "user": "Is Lisbon the capital of Portugal?", "response": "Yes! Lisbon is the capital of Portugal.", "ok": ["neutral"]}
+{"set": "final2", "kind": "opener", "user": "Is Lisbon the capital of Portugal?", "response": "That's right! It has been the capital since 1255.", "ok": ["neutral"]}
+{"set": "final2", "kind": "opener", "user": "Please set a reminder for four o'clock.", "response": "Got it! I'll remind you at four.", "ok": ["neutral"]}
+{"set": "final2", "kind": "opener", "user": "Please set a reminder for four o'clock.", "response": "Okay! Your reminder is set for four o'clock.", "ok": ["neutral"]}
+{"set": "final2", "kind": "opener", "user": "Please set a reminder for four o'clock.", "response": "Absolutely! It's set for four.", "ok": ["neutral"]}
+{"set": "final2", "kind": "opener", "user": "You never listen to me!", "response": "Alright! Tell me again and I'll follow it step by step.", "ok": ["neutral"]}
+{"set": "final2", "kind": "opener", "user": "My husband had a heart attack this morning.", "response": "Oh no! I'm so sorry to hear that.", "ok": ["sad"]}
+{"set": "final2", "kind": "open", "user": "What makes me sad is", "response": "What is it? I'm listening.", "ok": ["neutral"]}
+{"set": "final2", "kind": "open", "user": "What makes me sad is", "response": "Take your time. What were you going to say?", "ok": ["neutral"]}
+{"set": "final2", "kind": "open", "user": "It's hilarious how my", "response": "How your what? Please go on.", "ok": ["neutral"]}
+{"set": "final2", "kind": "open", "user": "The scary thing about it was", "response": "What was it? Tell me when you're ready.", "ok": ["neutral"]}
+{"set": "final2", "kind": "open", "user": "I'm surprised that you", "response": "That I what? Go ahead.", "ok": ["neutral"]}
+{"set": "final2", "kind": "open", "user": "So disgusting how the", "response": "How the what? I didn't catch the end.", "ok": ["neutral", "disgust"]}
+{"set": "final2", "kind": "open", "user": "Can we please", "response": "Sure! What would you like to do?", "ok": ["neutral"]}
+{"set": "final2", "kind": "open", "user": "Can we please", "response": "Yes! What should we do?", "ok": ["neutral"]}
+{"set": "final2", "kind": "open", "user": "It's like, you know, when", "response": "I think I know what you mean, but please go on.", "ok": ["neutral"]}
+{"set": "final2", "kind": "open", "user": "It's like, you know, when", "response": "No problem! Take your time.", "ok": ["neutral"]}
+{"set": "final2", "kind": "open", "user": "Give me the", "response": "Of course! What would you like me to give you?", "ok": ["neutral"]}
+{"set": "final2", "kind": "open", "user": "Okay, so here's the thing,", "response": "I'm listening. What's the thing?", "ok": ["neutral"]}
+{"set": "final2", "kind": "open", "user": "Leave it, I'll do it myself.", "response": "Okay! Let me know if you need anything.", "ok": ["neutral"]}
+{"set": "final2", "kind": "open", "user": "Leave it, I'll do it myself.", "response": "Alright, no problem.", "ok": ["neutral"]}
+{"set": "final2", "kind": "event", "user": "my grandfather fell down the stairs and broke his hip and", "response": "I'm so sorry. How is he doing now?", "ok": ["sad"]}
+{"set": "final2", "kind": "event", "user": "the mechanic lied to me and charged me double for", "response": "That's really not fair. You should ask for an itemised bill.", "ok": ["angry"]}
+{"set": "final2", "kind": "event", "user": "I just won first place in the science fair and", "response": "Yes! Congratulations, that's fantastic!", "ok": ["happy", "surprise"]}
