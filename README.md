@@ -461,10 +461,21 @@ the same function in training and at runtime).
   "prev","code"}` before each clause's TTS (only to a service whose hello reports `emotion_auto`). A worker
   thread predicts on the cumulative reply; per-reply hysteresis (first clause: ≥ `min_conf` else neutral;
   later: switch only at ≥ `switch_conf` with a `margin`). The producer applies the decision on the 80 ms
-  step where that clause's first audio enters the adapter (`FLAG_FIRST`), with the engine's crossfade;
+  step where that clause's first audio enters the adapter (`FLAG_FIRST`), with the live fade below;
   a late prediction applies at once; after `rest_s` of silence the face returns to neutral.
   Code-spoken lines ("I'll check the web.", search notices, "Here's what I found: …") keep the emotion.
   Barge-in / new session drop pending decisions. A failing predictor never affects audio or lip-sync.
+
+**Switching (warm emotions, 2026-12-26).** The student remembers 10 s, so after a switch the old label stayed in its memory and
+the new face needed 1-2 s; the crossfade also started from a frozen pose. The service now runs all six emotions side by side
+(`EmotionMotionStudent.enable_warm`; possible because only the base row is fed back) and fades between them over 0.48 s
+(`engine.FADE_FRAMES`). Both faces follow the speech during the fade; with one emotion shown the motion is unchanged.
+`--warm_emotions` (`AVATAR_WARM_EMOTIONS`, default 1). Test: `tools/dev/test_auto_emotion_cpu.py`.
+
+**Starter predictor.** Without a trained predictor, notebook 04 packs the public base classifier of notebook 08
+(`qwen_avatar.emotion_starter`, no training; about 3 of 4 challenge replies right). Search order in notebook 04:
+`EMOTION_PREDICTOR_PATH` / `_REPO` / `_FILE`, notebook 08's export on the volume, `EMOTION_MODELS_REPO`, starter. The Emotion cell lists the
+last clauses with the predicted and the shown emotion (`GET /emotion` -> `auto_history`).
 
 ```bash
 AVATAR_EMOTION_PACK=/path/emotion_adapter.pt AVATAR_RENDERER=/path/renderer_emotion_final.pt \

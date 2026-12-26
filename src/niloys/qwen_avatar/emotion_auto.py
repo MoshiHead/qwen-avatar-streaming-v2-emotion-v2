@@ -66,6 +66,7 @@ class AutoEmotion:
         self._last_speech = None
         self.last = None                           # last decision (for /health)
         self.t_pred = deque(maxlen=300)
+        self.history = deque(maxlen=40)            # clause by clause: what was said, predicted and shown (GET /emotion)
         self.stats = {"texts": 0, "predictions": 0, "code_phrases": 0, "changes": 0, "late": 0,
                       "rest": 0, "dropped": 0, "errors": 0}
         if predictor is not None:
@@ -233,6 +234,8 @@ class AutoEmotion:
             d = {"emotion": self._map(dec["emotion"]), "label": dec["emotion"], "top": dec["top"],
                  "p": dec["p"], "reason": dec["reason"], "epoch": epoch, "seq": seq}
             self.last = {**d, "probs": dec["probs"]}
+            self.history.append({"epoch": epoch, "seq": seq, "text": text[:160], "user": user[:160], "top": dec["top"],
+                                 "p": dec["p"], "shown": d["emotion"], "reason": dec["reason"]})
             key = (epoch, seq)
             late = key in self._started
             if late:

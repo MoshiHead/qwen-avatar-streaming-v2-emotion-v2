@@ -108,7 +108,8 @@ class AvatarService:
                                        emotion_offset=getattr(args, "emotion_offset", None),
                                        emotion_clamp=getattr(args, "emotion_clamp", None),
                                        idle_hold_s=getattr(args, "idle_hold_s", 1.0),
-                                       close_lips=bool(getattr(args, "close_lips", 1)))
+                                       close_lips=bool(getattr(args, "close_lips", 1)),
+                                       warm_emotions=bool(getattr(args, "warm_emotions", 1)))
         self.eng = engine
         self.L = int(engine.L)
         self.fifo = TL.SegmentFifo(args.max_queue_s)
@@ -484,6 +485,8 @@ def build_app(svc: AvatarService):
     @app.get("/emotion")
     async def get_emotion():
         info = svc.emotion_info()
+        if info is not None and svc.auto is not None:
+            info = {**info, "auto_history": list(svc.auto.history)}
         if info is not None:
             info = {**info, "auto": svc.auto_info()}
         return JSONResponse(info if info is not None else {"error": "no emotion adapter loaded"},
@@ -570,6 +573,8 @@ def main():
     ap.add_argument("--blend_frames", type=int, default=6, help="barge-in crossfade (25 fps frames)")
     ap.add_argument("--idle_hold_s", type=float, default=1.0,
                     help="after this much silence the face rests (no lip motion of its own; blinks go on); 0 = off")
+    ap.add_argument("--warm_emotions", type=int, default=1,
+                    help="1: all emotions run side by side, a switch fades live in ~0.5 s; 0 = one emotion row (new face after 1-2 s)")
     ap.add_argument("--close_lips", type=int, default=1, help="1: the lips close when a sentence ends (lip_rest.py); 0 = off")
     ap.add_argument("--lead_steps", type=int, default=1, help="produce up to N steps ahead of real time")
     ap.add_argument("--jpeg_quality", type=int, default=85)

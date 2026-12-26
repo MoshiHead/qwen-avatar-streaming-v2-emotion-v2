@@ -373,11 +373,33 @@ class EmotionMotionStudent(CausalMotionStudent):
         # A buffer (read as a tensor, never via float()) so a captured CUDA graph keeps working.
         self.register_buffer("rt_clamp", torch.tensor(0.0), persistent=False)
 
+    # ---- all emotions warm (live service, 2026-12-26)
+    # One emotion row remembers 128 steps (10 s) computed with the OLD label, so after a switch the new face needed 1-2 s to
+    # appear. Because only the null row is fed back, every emotion row is independent of what is shown: all six can run side by
+    # side in one batch, and a switch is a fade between two motions that both already follow the speech. Shown motion with one
+    # emotion at weight 1 == the 2-row runtime with that label from the start.
+    warm = False
+
+    def enable_warm(self) -> None:
+        """Call before the first step (the sampler captures the CUDA graph then)."""
+        self.warm = True
+        self.RT_ROWS = NULL_IDX + 1
+        w = torch.zeros(self.cfg.frames_per_step, NULL_IDX + 1, device=self.rt_cfg.device)
+        w[:, int(self.rt_emotion)] = 1.0
+        self.register_buffer("rt_weights", w, persistent=False)       # [frame of the step, label], rows sum to 1
+
+    @torch.no_grad()
+    def set_weights(self, w: torch.Tensor) -> None:
+        self.rt_weights.copy_(w)
+
     # ---- runtime controls (call from the thread that runs the model, between steps)
     @torch.no_grad()
     def set_runtime(self, emotion=None, cfg_scale=None, strength=None, clamp=None):
         if emotion is not None:
             self.rt_emotion.fill_(emotion_index(emotion))
+            if self.warm:
+                self.rt_weights.zero_()
+                self.rt_weights[:, emotion_index(emotion)] = 1.0
         if cfg_scale is not None:
             self.rt_cfg.fill_(float(cfg_scale))
         if strength is not None:
@@ -411,6 +433,8 @@ class EmotionMotionStudent(CausalMotionStudent):
     # ---- streaming
     def _runtime_ids(self, B, device):
         null = torch.full((B,), NULL_IDX, dtype=torch.long, device=device)
+        if self.warm:                                                  # [null, neutral, happy, ...]
+            return torch.cat([null, torch.arange(NULL_IDX, device=device).repeat_interleave(B)])
         return torch.cat([null, self.rt_emotion.view(1).expand(B)])
 
     def init_state(self, batch_size=1, device="cpu", dtype=torch.float32, rows=None):
@@ -444,6 +468,9 @@ class EmotionMotionStudent(CausalMotionStudent):
         out = self._heads(x, pm)[0]                                    # [R*B,1,64]
         if R > 1:
             null, emo = out[:B], out[B:2 * B]
+            if R == NULL_IDX + 1:                                       # all emotions warm: fade weights per frame
+                rows = out.view(R, B, self.cfg.frames_per_step, self.cfg.motion_dim).roll(-1, 0)        # [labels 0..5, null]
+                emo = torch.einsum("fe,ebfd->bfd", self.rt_weights.to(out.dtype), rows).reshape(B, 1, -1)
             c = cfg if torch.is_tensor(cfg) else torch.as_tensor(float(cfg), device=out.device)
             g = null + c.to(out.dtype) * (emo - null)                   # [B,1,64]
         else:
@@ -469,14 +496,14 @@ class EmotionMotionStudent(CausalMotionStudent):
     def step(self, helium_t, state, prev_motion=None):
         B = helium_t.shape[0]
         R = int(state.get("rows", self.RT_ROWS)) if isinstance(state, dict) else self.RT_ROWS
-        ids = self._runtime_ids(B, helium_t.device) if R == 2 else self.rt_emotion.view(1).expand(B)
+        ids = self._runtime_ids(B, helium_t.device) if R > 1 else self.rt_emotion.view(1).expand(B)
         return self._guided_step(helium_t, state, prev_motion, ids, self.rt_cfg, self.rt_strength, False)
 
     @torch.no_grad()
     def step_fixed(self, helium_t, state, prev_motion=None):
         B = helium_t.shape[0]
         R = int(state.get("rows", self.RT_ROWS)) if isinstance(state, dict) else self.RT_ROWS
-        ids = self._runtime_ids(B, helium_t.device) if R == 2 else self.rt_emotion.view(1).expand(B)
+        ids = self._runtime_ids(B, helium_t.device) if R > 1 else self.rt_emotion.view(1).expand(B)
         return self._guided_step(helium_t, state, prev_motion, ids, self.rt_cfg, self.rt_strength, True)
 
     @torch.no_grad()
