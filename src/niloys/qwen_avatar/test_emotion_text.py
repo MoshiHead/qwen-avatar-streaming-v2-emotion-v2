@@ -106,7 +106,9 @@ class ClauseTests(unittest.TestCase):
     def test_model_inputs(self):
         a, b = ET.model_inputs("Sorry to hear that.", "My cat died.", "Hello!")
         self.assertEqual(a, "Sorry to hear that.")
-        self.assertEqual(b, "User: My cat died. | Aiden before: Hello!")
+        self.assertEqual(b, "User: My cat died.")
+        for prev in ("", "Congratulations! That's wonderful!", "I am so sorry for your loss."):      # an old mood never leaks in
+            self.assertEqual(ET.model_inputs("Okay.", "Goodbye.", prev), ("Okay.", "User: Goodbye."))
         self.assertEqual(ET.model_inputs("Hi.")[1], "User: …")
         a, b = ET.model_inputs("word " * 300, "u " * 400)
         self.assertLessEqual(len(a), ET.MAX_RESPONSE_CHARS + 1)
@@ -125,6 +127,16 @@ class DeciderTests(unittest.TestCase):
     def test_first_low_confidence_is_neutral(self):
         d = ET.EmotionDecider(min_conf=0.5)
         self.assertEqual(d.update(P(sad=0.4, happy=0.35))["emotion"], "neutral")
+
+    def test_unsupported_emotion_returns_to_neutral(self):
+        d = ET.EmotionDecider(min_conf=0.5, switch_conf=0.6, margin=0.2)
+        self.assertEqual(d.update(P(disgust=0.51, angry=0.2))["emotion"], "disgust")
+        r = d.update(P(disgust=0.30, neutral=0.35))         # weaker, but still a real candidate: no flicker
+        self.assertEqual((r["emotion"], r["reason"]), ("disgust", "hold"))
+        # the last clause of reply 7 of the live test 2026-12-26: disgust stayed on screen at 0.07
+        r = d.update([0.2253, 0.3242, 0.2913, 0.0763, 0.0132, 0.0697])
+        self.assertEqual((r["emotion"], r["reason"], r["changed"]), ("neutral", "lost support", True))
+        self.assertEqual(d.update(P(sad=0.9))["emotion"], "sad")                                 # and it can switch again
 
     def test_hysteresis(self):
         d = ET.EmotionDecider(min_conf=0.5, switch_conf=0.65, margin=0.2)
@@ -165,6 +177,15 @@ class AutoTests(unittest.TestCase):
         a = AutoEmotion(pred, set_emotion=sets.append, notify=notes.append, initial="neutral",
                         start=False, **kw)
         return a, pred, sets, notes
+
+    def test_unsupported_emotion_is_released_when_its_clause_starts(self):
+        a, _, sets, _ = self.make([("sorry", P(disgust=0.8)), ("helpful", P(disgust=0.05, neutral=0.45, happy=0.4))])
+        a.handle_text({"epoch": 1, "seq": 1, "text": "I am so sorry.", "user": "u", "prev": ""})
+        a.handle_text({"epoch": 1, "seq": 2, "text": "I try to be helpful.", "user": "u", "prev": ""})
+        a.on_step([tag(1, 1)], now=0.0)
+        self.assertEqual(sets, ["disgust"])                  # the release waits for its own clause
+        a.on_step([tag(1, 2)], now=1.0)
+        self.assertEqual(sets, ["disgust", "neutral"])
 
     def test_emotion_switches_when_its_clause_starts(self):
         a, pred, sets, notes = self.make([("sorry", P(sad=0.9))])
@@ -373,7 +394,11 @@ class ChallengeSetTests(unittest.TestCase):
         self.assertTrue(all(r["emotion"] == "neutral" for r in rules if r["note"] in ("rude", "practical")))
         self.assertGreaterEqual(min(sum(r["emotion"] == e for r in seed) for e in ET.LABELS), 40)
         key = lambda r: "".join(c for c in r["user"].lower() if c.isalnum())                                          # noqa: E731
-        tests = {key(r) for r in live + rules + read("emotion_challenge.jsonl")}
+        talks = read("emotion_conversations.jsonl")
+        tests = {key(r) for r in live + rules + talks + read("emotion_challenge.jsonl")}
+        self.assertEqual({r["turn"] for r in talks if r["set"] == "live"}, set(range(1, 11)))
+        self.assertGreaterEqual(len({r["conv"] for r in talks}), 13)
+        self.assertTrue(all(c["text"] and c["ok"] and set(c["ok"]) <= set(ET.LABELS) for r in talks for c in r["clauses"]))
         self.assertEqual(tests & {key(r) for r in seed}, set())       # the tests are never trained on
         self.assertEqual(len({key(r) for r in seed}), len(seed))
 
@@ -386,7 +411,7 @@ class ChallengeSetTests(unittest.TestCase):
             val = [json.loads(x) for x in (Path(d) / "val.jsonl").read_text(encoding="utf-8").splitlines()]
         self.assertEqual(n["train"], len(rows))
         self.assertEqual({(r["user"], r["response"]) for r in rows} & {(r["user"], r["response"]) for r in val}, set())
-        check = [json.loads(x) for f in (ST.CHECK_FILE, ST.RULES_FILE) for x in f.read_text(encoding="utf-8").splitlines()]
+        check = [json.loads(x) for f in (ST.CHECK_FILE, ST.RULES_FILE, ST.TALKS_FILE) for x in f.read_text(encoding="utf-8").splitlines()]
         self.assertEqual({r["user"] for r in rows + val} & {r["user"] for r in check}, set())
         both = {r["user"] for r in rows if r["emotion"] == "angry"} & {r["user"] for r in rows if r["emotion"] == "neutral"}
         self.assertGreater(len(both), 30)                             # same message, vague reply = angry, practical reply = neutral

@@ -66,7 +66,7 @@ class AutoEmotion:
         self._last_speech = None
         self.last = None                           # last decision (for /health)
         self.t_pred = deque(maxlen=300)
-        self.history = deque(maxlen=40)            # clause by clause: what was said, predicted and shown (GET /emotion)
+        self.history = deque(maxlen=120)            # clause by clause: what was said, predicted and shown (GET /emotion)
         self.stats = {"texts": 0, "predictions": 0, "code_phrases": 0, "changes": 0, "late": 0,
                       "rest": 0, "dropped": 0, "errors": 0}
         if predictor is not None:

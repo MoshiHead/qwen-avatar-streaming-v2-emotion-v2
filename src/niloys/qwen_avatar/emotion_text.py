@@ -176,19 +176,17 @@ def _clip_head(s: str, n: int) -> str:
     return s if len(s) <= n else s[:n].rsplit(' ', 1)[0] + '…'
 
 
-MAX_RESPONSE_CHARS, MAX_USER_CHARS, MAX_PREV_CHARS = 420, 300, 220
+MAX_RESPONSE_CHARS, MAX_USER_CHARS = 420, 300
 
 
 def model_inputs(response: str, user: str = '', prev: str = '') -> tuple[str, str]:
     """(segment A, segment B) of the classifier: A = Aiden's reply so far (what is being
-    classified), B = the conversation context (the user's latest message, Aiden's previous reply)."""
+    classified), B = the user's latest message.
+    `prev` (Aiden's previous reply) is accepted but NOT used (since 2026-12-26). Live, a cheerful earlier reply turned the
+    consoling of a dead cat into a happy face, and that sadness then coloured the next replies. Without it an old mood cannot
+    leak into a new reply, by construction."""
     a = _clip_head(response, MAX_RESPONSE_CHARS) or '…'
-    ctx = []
-    if user and str(user).strip():
-        ctx.append('User: ' + _clip_tail(user, MAX_USER_CHARS))
-    if prev and str(prev).strip():
-        ctx.append('Aiden before: ' + _clip_tail(prev, MAX_PREV_CHARS))
-    return a, (' | '.join(ctx) if ctx else 'User: …')
+    return a, ('User: ' + _clip_tail(user, MAX_USER_CHARS) if user and str(user).strip() else 'User: …')
 
 
 def asr_style(text: str, rnd) -> str:
@@ -231,8 +229,11 @@ class EmotionDecider:
 
     * first clause of a reply: the top class if its probability >= min_conf, else neutral;
     * later clauses: switch only if the new top class has >= switch_conf AND beats the current
-      emotion's probability by >= margin (no flicker between clauses of one reply).
+      emotion's probability by >= margin (no flicker between clauses of one reply);
+    * an emotion that lost its support goes back to neutral: its probability fell below LOST = 1/6, i.e. below pure
+      guessing among the six classes, while nothing else is sure enough to replace it.
     """
+    LOST = 1.0 / NUM_LABELS
 
     def __init__(self, min_conf=0.5, switch_conf=0.65, margin=0.2, fallback='neutral'):
         self.min_conf, self.switch_conf, self.margin = float(min_conf), float(switch_conf), float(margin)
@@ -253,6 +254,8 @@ class EmotionDecider:
             new, reason = self.current, 'same'
         elif conf >= self.switch_conf and conf - p[LABEL_INDEX[self.current]] >= self.margin:
             new, reason = label, 'switch'
+        elif self.current != self.fallback and p[LABEL_INDEX[self.current]] < self.LOST:
+            new, reason = self.fallback, 'lost support'
         else:
             new, reason = self.current, 'hold'
         changed = new != self.current

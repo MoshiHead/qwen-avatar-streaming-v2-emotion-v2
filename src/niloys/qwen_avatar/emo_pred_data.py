@@ -153,7 +153,7 @@ SYSTEM_JUDGE = (
     "interesting'), also when a tip follows: the user's message shows what Aiden reacts to - someone wronged the user or "
     "others: angry; a loss or setback that is nobody's fault: sad; something physically gross: disgust; something very "
     "unlikely: surprise; other good news: happy. 4) Aiden only gives facts, practical steps or a plain question, without "
-    "any reaction: neutral, also when the topic is upsetting.")
+    "any reaction: neutral, also when the topic is upsetting. The mood of the EARLIER turns never decides.")
 
 JUDGE_ORDERS = ([0, 1, 2, 3, 4, 5], [3, 5, 0, 4, 2, 1])   # option order per pass (each label moves)
 LETTERS = "ABCDEF"

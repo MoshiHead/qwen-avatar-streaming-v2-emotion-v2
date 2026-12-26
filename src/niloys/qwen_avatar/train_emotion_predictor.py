@@ -4,7 +4,7 @@ Model: RoBERTa sequence classifier initialised from an English emotion DistilRoB
 (--base, default j-hartmann/emotion-english-distilroberta-base: anger/disgust/fear/joy/neutral/
 sadness/surprise; its rows for our 6 classes initialise the new head, fear is dropped) or any
 RoBERTa-family model (distilroberta-base, roberta-base ...). Input = (Aiden's reply so far,
-'User: ... | Aiden before: ...'), emotion_text.model_inputs - the same function the service uses.
+'User: ...'), emotion_text.model_inputs - the same function the service uses.
 
 Training samples follow the runtime: the reply is cut at Aiden's real clause boundaries
 (emotion_text.clause_prefixes: lead-in, clauses) so the model learns to decide from the first
@@ -345,7 +345,7 @@ def main():
     ap.add_argument("--soft_w", type=float, default=0.3, help="weight of the judge's soft labels")
     ap.add_argument("--prefix_p", type=float, default=0.5, help="share of samples cut at a clause boundary")
     ap.add_argument("--user_drop", type=float, default=0.0, help="the user's message decides the label: normally never dropped")
-    ap.add_argument("--prev_drop", type=float, default=0.4)
+    ap.add_argument("--prev_drop", type=float, default=0.4, help="no effect any more: the previous reply is not an input")
     ap.add_argument("--asr_p", type=float, default=0.3)
     ap.add_argument("--class_weights", default="sqrt", choices=["sqrt", "none"])
     ap.add_argument("--eval_every", type=int, default=500)

@@ -444,7 +444,7 @@ the intended emotion anyway. The label is **the emotion Aiden intends**, never a
 message tells what Aiden reacts to (death = sad, stolen deposit = angry on the user's behalf, rat in the soup = disgust);
 (3) the user is rude to Aiden and Aiden stays calm -> neutral; (4) only calm, practical help or facts -> neutral. Datasets
 made with an older rule must not be reused (notebook 08 refuses them). Decided from
-`A = Aiden's reply so far` and `B = "User: … | Aiden before: …"` (`qwen_avatar.emotion_text.model_inputs`,
+`A = Aiden's reply so far` and `B = "User: …"` (`qwen_avatar.emotion_text.model_inputs`,
 the same function in training and at runtime).
 
 * **07** (`qwen_avatar.emo_pred_data` / `emo_pred_build`, env `./env-emogen`): Qwen3-4B/8B/14B (chosen by
@@ -478,7 +478,9 @@ the new face needed 1-2 s; the crossfade also started from a frozen pose. The se
 **Starter predictor.** Without a trained predictor, notebook 04 trains a small one itself, once (`qwen_avatar.emotion_starter`:
 base classifier + hand-written messages and replies in `emotion_seed.jsonl` / `emotion_seed_replies.json`; about 15 min on a
 CPU). Checks, never trained on: `emotion_challenge_live.jsonl` (120, polite replies) and `emotion_challenge_rules.jsonl` (63,
-rules 1, 3 and 4). Search order in notebook 04:
+rules 1, 3 and 4) and `emotion_conversations.jsonl` (a live conversation + 12 multi-turn ones, every clause judged); test any
+pack with `python -m qwen_avatar.emotion_starter --check PACK --device cpu`. Aiden's previous reply is not an input: live, its
+mood leaked into the next reply. An emotion whose probability falls below 1/6 (chance) returns to neutral. Search order in notebook 04:
 `EMOTION_PREDICTOR_PATH` / `_REPO` / `_FILE`, notebook 08's export on the volume, `EMOTION_MODELS_REPO`, starter. The Emotion cell lists the
 last clauses with the predicted and the shown emotion (`GET /emotion` -> `auto_history`).
 

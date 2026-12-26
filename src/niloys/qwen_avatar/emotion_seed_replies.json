@@ -39,7 +39,44 @@
   "No no no, that's completely wrong!",
   "Are you kidding me with this answer?",
   "You're wasting my money.",
-  "Screw you."
+  "Screw you.",
+  "You are disgusting.",
+  "You're a disgusting machine.",
+  "I find you gross.",
+  "You act like a filthy pig.",
+  "You're mad, completely mad.",
+  "Are you angry with me?",
+  "Why are you so angry?",
+  "You look angry.",
+  "Your sad little voice is annoying.",
+  "Don't be so sad, it's ridiculous.",
+  "Why are you smiling, idiot?",
+  "Stop smiling at me.",
+  "You look like a sad clown.",
+  "You're as happy as a stupid parrot.",
+  "You are a rotten liar.",
+  "You stink.",
+  "You're trash.",
+  "That's bullshit.",
+  "You talk bullshit all day.",
+  "You're full of crap.",
+  "You're rude.",
+  "You behave badly.",
+  "You are so weird.",
+  "You're acting strange today.",
+  "You sound fake.",
+  "You're boring me to death.",
+  "You shocked me with that nonsense.",
+  "You are a nasty little robot.",
+  "so you are just a bad assistant",
+  "are you crazy or what",
+  "you are not a good person",
+  "why you talk like that to me",
+  "What a disgusting answer.",
+  "Your jokes make me want to vomit.",
+  "You're surprisingly stupid.",
+  "I'm sad that I bought you.",
+  "I hate your happy voice."
  ],
  "calm": [
   "I understand. What would you like me to do?",
@@ -378,5 +415,81 @@
   "I need to iron my shirts.",
   "It's Wednesday today, right?",
   "I'm waiting for the bus."
+ ],
+ "calm_long": [
+  "I'm sorry if that upset you. I'm just trying to be useful.",
+  "I'm sorry you see it that way. How can I do better?",
+  "I apologize if I sounded rude. That was not my intention.",
+  "I am so sorry if I hurt your feelings. I only want to help you.",
+  "I'm sorry if I gave you that impression. Let's start again.",
+  "I am sorry you feel like that. I'm here if you need anything.",
+  "I'm not angry at you. I'm just answering your question.",
+  "I'm not sad at all. I'm ready to help you.",
+  "I'm not upset. What would you like to do?",
+  "No, I'm not mad. I'm just being honest with you.",
+  "I understand you're frustrated. Tell me what went wrong, and I'll try to fix it.",
+  "I hear that you're unhappy with me. What can I change?",
+  "I'm not trying to be rude. I just want to give you a clear answer.",
+  "That's not who I am. I try to be kind and honest.",
+  "I didn't mean to bother you. We can talk about something else.",
+  "I'm sorry for the confusion. I am a voice assistant, and I'm here for you.",
+  "I may have said that badly. What I meant is that you have two options.",
+  "Okay, I understand. I'll be more careful with my words.",
+  "I'm sorry that I made you uncomfortable. I will keep it simple from now on.",
+  "I wasn't laughing at you. I'm listening."
+ ],
+ "long": {
+  "sad": [
+   "I am so terribly sorry to hear that. Losing someone you love is one of the hardest things in life, and I can't imagine how you feel right now.",
+   "I'm so sorry. Going through this must be very painful, and it's okay to cry. Take all the time you need.",
+   "I'm really sorry to hear about that. It must feel overwhelming at the moment. Please be kind to yourself during these days.",
+   "That must have been such a hard day for you. I'm sorry, and I'm here to listen whenever you want to talk.",
+   "I'm deeply sorry for your loss. They were lucky to have you, and the good memories will stay with you."
+  ],
+  "angry": [
+   "I'm really sorry to hear that. It must be so frustrating to be treated like this, and you have every right to be upset.",
+   "I'm sorry that happened to you. Nobody should have to put up with that. You can report it if you want to.",
+   "Oh no, that's not right at all. I'm sorry you have to deal with this. Do you have any proof of what happened?",
+   "I can understand why you're upset. That was wrong of them, and you deserve an explanation."
+  ],
+  "disgust": [
+   "I'm so sorry you had to go through that. That sounds really unpleasant. I hope you could clean it up quickly.",
+   "Oh no, I'm sorry to hear that. Nobody wants to find something like that. You should let the staff know.",
+   "That sounds awful, I'm sorry. Make sure you wash your hands, and take some fresh air."
+  ],
+  "happy": [
+   "Congratulations! That is such good news, and you worked hard for it. How are you going to celebrate?",
+   "That's wonderful to hear. You must be very proud, and I hope you enjoy every moment of it.",
+   "How lovely! It sounds like a very special day for you and your family.",
+   "That's great to hear! Enjoy it, you really deserve it."
+  ],
+  "surprise": [
+   "That is quite incredible news. I imagine you are still trying to take it all in. What happens next?",
+   "That's really unusual. It's not something you hear every day. How did you react?",
+   "Congratulations, that's almost impossible! What went through your mind at that moment?"
+  ]
+ },
+ "bye_users": [
+  "Goodbye.",
+  "Bye for now.",
+  "Okay, I have to go now.",
+  "Good night, Aiden.",
+  "Talk to you later.",
+  "That's all for today, thanks.",
+  "Okay, bye, have a good day.",
+  "See you soon.",
+  "I'm going to bed now.",
+  "Thanks, that's it."
+ ],
+ "bye": [
+  "Goodbye.",
+  "Goodbye. Have a good day.",
+  "Bye. Talk to you soon.",
+  "Good night. Rest well.",
+  "Take care. Goodbye.",
+  "See you later. I'll be here.",
+  "Goodbye. I wish you a calm evening.",
+  "Okay. Have a nice day.",
+  "You're welcome. Goodbye for now."
  ]
 }

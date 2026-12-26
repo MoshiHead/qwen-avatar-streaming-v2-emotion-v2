@@ -9,9 +9,11 @@ The face shows AIDEN's intended emotion (rules in emotion_text.py):
   3 the user is rude to Aiden, Aiden stays calm -> neutral;        4 calm, purely practical help -> neutral.
 emotion_seed.jsonl holds hand-written user messages for rule 2, emotion_seed_replies.json the replies and messages for 1, 3 and 4.
 The same user message appears with a vague reply (emotion) and with a practical one (neutral), so both texts have to be read.
-Check (never trained on): emotion_challenge_live.jsonl (polite replies) and emotion_challenge_rules.jsonl (rules 1, 3, 4).
+Aiden's previous reply is not an input (emotion_text.model_inputs): an old mood cannot leak into the next reply.
+Check (never trained on): emotion_challenge_live.jsonl (polite replies), emotion_challenge_rules.jsonl (rules 1, 3, 4) and
+emotion_conversations.jsonl (a real live conversation and 12 multi-turn ones, judged clause by clause).
 
-    python -m qwen_avatar.emotion_starter --out weights/emotion/emotion_predictor_starter_v3.pt [--base DIR] [--device cuda]
+    python -m qwen_avatar.emotion_starter --out weights/emotion/emotion_predictor_starter_v4.pt [--base DIR] [--device cuda]
 """
 from __future__ import annotations
 
@@ -29,6 +31,7 @@ FILES = ("config.json", "vocab.json", "merges.txt", "pytorch_model.bin")
 HERE = Path(__file__).resolve().parent
 SEED_FILE, REPLY_FILE = HERE / "emotion_seed.jsonl", HERE / "emotion_seed_replies.json"
 CHECK_FILE, RULES_FILE = HERE / "emotion_challenge_live.jsonl", HERE / "emotion_challenge_rules.jsonl"
+TALKS_FILE = HERE / "emotion_conversations.jsonl"
 
 SORRY = ("I'm sorry to hear that.", "I'm sorry to hear that. That must be difficult.", "I'm so sorry.", "That must be really frustrating.",
          "I'm sorry that happened. Would you like to talk about it?", "That sounds unpleasant.", "That's not right. You could report it.",
@@ -53,12 +56,11 @@ def write_dataset(out: Path, copies: int = 3, seed: int = 5) -> dict:
     """train / val jsonl. Every 9th user message (rule 2) and every 9th line of the other lists goes to val only."""
     rnd = random.Random(seed)
     rows, x = _read(SEED_FILE), json.loads(REPLY_FILE.read_text(encoding="utf-8"))
-    before = [""] * 20 + list(SORRY + GLAD + PLAIN) + x["calm"]
     split, nth, held = {"train": [], "val": []}, {}, {"train": {e: [] for e in REPLIES}, "val": {e: [] for e in REPLIES}}
 
     def add(where, kind, emotion, user, response):
         split[where].append({"id": f"seed_{kind}_{where}_{len(split[where]):05d}", "emotion": emotion, "user": user,
-                             "prev": rnd.choice(before), "response": response})
+                             "prev": "", "response": response})
 
     def halves(items):
         return {"train": [v for i, v in enumerate(items) if i % 9], "val": [v for i, v in enumerate(items) if i % 9 == 0]}
@@ -69,10 +71,12 @@ def write_dataset(out: Path, copies: int = 3, seed: int = 5) -> dict:
         held[where][r["emotion"]].append(r["user"])
         for _ in range(copies if k % 9 else 1):
             add(where, "vague", r["emotion"], r["user"], rnd.choice(REPLIES[r["emotion"]]))
+        if r["emotion"] in x["long"] and k % 9:                         # Aiden's real replies are two or three sentences long
+            add(where, "vague", r["emotion"], r["user"], rnd.choice(x["long"][r["emotion"]]))
         extra = {"sad": x["gentle"], "surprise": x["amazed"]}.get(r["emotion"])
         for _ in range(0 if extra is None else 2 if k % 9 else 1):
             add(where, "vague", r["emotion"], r["user"], rnd.choice(extra))
-    rude, calm = halves(x["rude_users"]), halves(x["calm"])
+    rude, calm, calm_long = halves(x["rude_users"]), halves(x["calm"]), halves(x["calm_long"])
     cheer, cheer_users = halves(x["encourage"]), halves(x["encourage_users"])
     asks = halves(x["expressive_users"])
     for where in split:
@@ -84,6 +88,11 @@ def write_dataset(out: Path, copies: int = 3, seed: int = 5) -> dict:
         for u in rude[where]:                                           # rule 3
             for a in rnd.sample(calm[where], min(len(calm[where]), copies if where == "train" else 1)):
                 add(where, "rude", "neutral", u, a)
+            for a in rnd.sample(calm_long[where], min(len(calm_long[where]), 4 if where == "train" else 1)):
+                add(where, "rude", "neutral", u, a)
+        for u in halves(x["bye_users"])[where]:
+            for a in rnd.sample(x["bye"], 4 if where == "train" else 1):
+                add(where, "bye", "neutral", u, a)
         n = 3 if where == "train" else 1
         for u in cheer_users[where]:                                    # the same messages with sympathy or plain help: not happy
             for a in rnd.sample(SORRY[:3] + tuple(x["gentle"]), n + 1):
@@ -116,16 +125,27 @@ def write_dataset(out: Path, copies: int = 3, seed: int = 5) -> dict:
     return {k: len(v) for k, v in split.items()}
 
 
-def check(pack: Path, device: str = "cpu") -> dict:
-    """Share of right faces, decided like the live service (last clause): per emotion on the live-style set, per rule on the rules set."""
+def check(pack: Path, device: str = "cpu", verbose: bool = False) -> dict:
+    """Share of right faces, decided like the live service: per emotion on the live-style set and per rule on the rules set (last
+    clause), and the share of conversation replies in which EVERY clause showed a fitting face (chat_live = the user's own test)."""
     from qwen_avatar.emotion_predictor import EmotionPredictor
-    from qwen_avatar.emotion_text import EmotionDecider, clause_prefixes
+    from qwen_avatar.emotion_text import EmotionDecider, clause_prefixes, is_code_phrase
     p, hits = EmotionPredictor(str(pack), device), {}
     for f, key in ((CHECK_FILE, "emotion"), (RULES_FILE, "note")):
         for r in _read(f):
             d = EmotionDecider(**p.decision)
             shown = [d.update(q)["emotion"] for q in p.predict_batch([(c, r["user"], r["prev"]) for c in clause_prefixes(r["response"])])]
             hits.setdefault(("rule_" if key == "note" else "") + r[key], []).append(shown[-1] == r["emotion"])
+    for r in _read(TALKS_FILE):
+        d, reply, shown = EmotionDecider(**p.decision), "", []
+        for c in r["clauses"]:
+            if not is_code_phrase(c["text"]):
+                reply = (reply + " " + c["text"]).strip()
+                shown.append((d.update(p.predict(reply, r["user"]))["emotion"], c["ok"]))
+        good = all(s in ok for s, ok in shown)
+        hits.setdefault("chat_live" if r["set"] == "live" else "chat_multi_turn", []).append(good)
+        if verbose and not good:
+            print(f"   {r['conv']} {r['turn']}: shown {[s for s, _ in shown]}, fits {[ok for _, ok in shown]} | {r['user']} | {reply}")
     return {k: round(sum(v) / len(v), 3) for k, v in hits.items()}
 
 
@@ -144,7 +164,9 @@ def build(base: Path, out: Path, device: str = "cuda", epochs: float = 4.0) -> d
         tmp = out.with_name(out.name + ".tmp")
         shutil.copyfile(work / "run" / "export" / "emotion_predictor.pt", tmp)
         os.replace(tmp, out)
-        return check(out, device)
+        result = check(out, device)
+        out.with_suffix(".check.json").write_text(json.dumps(result))
+        return result
     finally:
         sys.argv = argv
         shutil.rmtree(work, ignore_errors=True)
@@ -152,10 +174,16 @@ def build(base: Path, out: Path, device: str = "cuda", epochs: float = 4.0) -> d
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--out", required=True)
+    ap.add_argument("--out", default="")
+    ap.add_argument("--check", default="", metavar="PACK", help="only test an existing predictor pack and list its wrong replies")
     ap.add_argument("--base", default="", help="local copy of the base model (default: download it)")
     ap.add_argument("--device", default="cuda", help="cuda (falls back to the CPU, ~4 min) | cpu")
     a = ap.parse_args()
+    if a.check:
+        print("CHECK " + json.dumps(check(Path(a.check), a.device, verbose=True)), flush=True)
+        return
+    if not a.out:
+        ap.error("--out is required (or --check PACK)")
     base = a.base
     if not base:
         from huggingface_hub import snapshot_download
