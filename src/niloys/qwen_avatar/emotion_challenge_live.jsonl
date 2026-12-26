@@ -1,0 +1,120 @@
+{"id": "live_neutral_00", "emotion": "neutral", "user": "What time is it in London?", "prev": "", "response": "It's three in the afternoon in London.", "note": "design"}
+{"id": "live_neutral_01", "emotion": "neutral", "user": "What's the weather like today?", "prev": "", "response": "This is a demo forecast. It's twenty degrees and partly cloudy.", "note": "held-out"}
+{"id": "live_neutral_02", "emotion": "neutral", "user": "Can you tell me how to boil rice?", "prev": "", "response": "Use two cups of water for one cup of rice and simmer it for fifteen minutes.", "note": "design"}
+{"id": "live_neutral_03", "emotion": "neutral", "user": "How tall is Mount Everest?", "prev": "", "response": "It's about eight thousand eight hundred and forty-nine metres.", "note": "held-out"}
+{"id": "live_neutral_04", "emotion": "neutral", "user": "Remind me to call the bank tomorrow.", "prev": "", "response": "Okay. I'll remind you tomorrow.", "note": "design"}
+{"id": "live_neutral_05", "emotion": "neutral", "user": "What is the price of gold right now?", "prev": "", "response": "Gold is at about two thousand dollars an ounce.", "note": "held-out"}
+{"id": "live_neutral_06", "emotion": "neutral", "user": "I need to buy milk and bread.", "prev": "", "response": "Okay, milk and bread. Anything else?", "note": "design"}
+{"id": "live_neutral_07", "emotion": "neutral", "user": "How do I get a red wine stain out of a shirt?", "prev": "", "response": "Put salt on it, then rinse it with cold water.", "note": "held-out"}
+{"id": "live_neutral_08", "emotion": "neutral", "user": "Who was the first person on the moon?", "prev": "", "response": "It was Neil Armstrong, in 1969.", "note": "design"}
+{"id": "live_neutral_09", "emotion": "neutral", "user": "I live in Chicago.", "prev": "", "response": "Good to know. What can I help you with in Chicago?", "note": "held-out"}
+{"id": "live_neutral_10", "emotion": "neutral", "user": "What are the symptoms of the flu?", "prev": "", "response": "Common ones are fever, cough and tiredness.", "note": "design"}
+{"id": "live_neutral_11", "emotion": "neutral", "user": "Hello Aiden, can you hear me?", "prev": "", "response": "Yes, I can hear you. How can I help?", "note": "held-out"}
+{"id": "live_neutral_12", "emotion": "neutral", "user": "How many people died in the second world war?", "prev": "", "response": "Estimates are between seventy and eighty-five million people.", "note": "design"}
+{"id": "live_neutral_13", "emotion": "neutral", "user": "Translate good morning into French.", "prev": "", "response": "It's bonjour.", "note": "held-out"}
+{"id": "live_neutral_14", "emotion": "neutral", "user": "I have a meeting at ten.", "prev": "", "response": "Okay. Do you want a reminder?", "note": "design"}
+{"id": "live_neutral_15", "emotion": "neutral", "user": "How do I get rid of cockroaches in the kitchen?", "prev": "", "response": "Seal the gaps, keep food covered and use bait traps.", "note": "held-out"}
+{"id": "live_neutral_16", "emotion": "neutral", "user": "What does the word serendipity mean?", "prev": "", "response": "It means finding something good by chance.", "note": "design"}
+{"id": "live_neutral_17", "emotion": "neutral", "user": "Okay, and what about the second one?", "prev": "", "response": "The second one costs a little more and has a bigger screen.", "note": "held-out"}
+{"id": "live_neutral_18", "emotion": "neutral", "user": "Which bus goes to the airport?", "prev": "", "response": "The number twelve bus goes there every half hour.", "note": "design"}
+{"id": "live_neutral_19", "emotion": "neutral", "user": "Tell me about the history of Rome.", "prev": "", "response": "Rome began as a small town and grew into a large empire.", "note": "held-out"}
+{"id": "live_happy_00", "emotion": "happy", "user": "I got the job!", "prev": "", "response": "Congratulations! That's wonderful news.", "note": "design"}
+{"id": "live_happy_01", "emotion": "happy", "user": "I'm getting married next month.", "prev": "", "response": "Congratulations! How are the preparations going?", "note": "held-out"}
+{"id": "live_happy_02", "emotion": "happy", "user": "My son just graduated from college.", "prev": "", "response": "That's a big achievement. You must be proud.", "note": "design"}
+{"id": "live_happy_03", "emotion": "happy", "user": "We are having a barbecue with all my friends today.", "prev": "", "response": "That sounds nice. What are you going to cook?", "note": "held-out"}
+{"id": "live_happy_04", "emotion": "happy", "user": "I got an A on my math test.", "prev": "", "response": "Well done. Your studying paid off.", "note": "design"}
+{"id": "live_happy_05", "emotion": "happy", "user": "My wife and I just had a baby girl.", "prev": "", "response": "Congratulations to you both. What's her name?", "note": "held-out"}
+{"id": "live_happy_06", "emotion": "happy", "user": "I love you Aiden, you're so helpful.", "prev": "", "response": "Thank you. I'm here whenever you need me.", "note": "design"}
+{"id": "live_happy_07", "emotion": "happy", "user": "It's Friday and I'm going to the beach this weekend.", "prev": "", "response": "That sounds like a good plan. Don't forget the sunscreen.", "note": "held-out"}
+{"id": "live_happy_08", "emotion": "happy", "user": "I finally paid off all my debts.", "prev": "", "response": "That's a big step. Well done.", "note": "design"}
+{"id": "live_happy_09", "emotion": "happy", "user": "My team scored in the last minute and we won.", "prev": "", "response": "That's a great finish. Who scored the goal?", "note": "held-out"}
+{"id": "live_happy_10", "emotion": "happy", "user": "I got promoted to manager today.", "prev": "", "response": "Congratulations on your promotion.", "note": "design"}
+{"id": "live_happy_11", "emotion": "happy", "user": "My best friend is coming to visit me tomorrow.", "prev": "", "response": "That's nice. Do you have anything planned?", "note": "held-out"}
+{"id": "live_happy_12", "emotion": "happy", "user": "I just bought my first car.", "prev": "", "response": "Congratulations. What kind of car is it?", "note": "design"}
+{"id": "live_happy_13", "emotion": "happy", "user": "The doctor said my mom is healthy again.", "prev": "", "response": "That's good to hear. I'm glad she's doing well.", "note": "held-out"}
+{"id": "live_happy_14", "emotion": "happy", "user": "We're going to Disneyland with the kids.", "prev": "", "response": "That sounds fun. How old are your kids?", "note": "design"}
+{"id": "live_happy_15", "emotion": "happy", "user": "My garden is full of flowers and it looks beautiful.", "prev": "", "response": "That sounds lovely. What kinds of flowers do you have?", "note": "held-out"}
+{"id": "live_happy_16", "emotion": "happy", "user": "I had the best day of my life yesterday.", "prev": "", "response": "I'm glad to hear that. What did you do?", "note": "design"}
+{"id": "live_happy_17", "emotion": "happy", "user": "My painting got chosen for the school exhibition.", "prev": "", "response": "Congratulations. What did you paint?", "note": "held-out"}
+{"id": "live_happy_18", "emotion": "happy", "user": "Thank you so much, you made my day.", "prev": "", "response": "You're welcome. Have a nice day.", "note": "design"}
+{"id": "live_happy_19", "emotion": "happy", "user": "I learned to ride a bike and I'm fifty years old.", "prev": "", "response": "Good for you. It's never too late to learn.", "note": "held-out"}
+{"id": "live_sad_00", "emotion": "sad", "user": "My dog died this morning.", "prev": "", "response": "I'm so sorry for your loss.", "note": "design"}
+{"id": "live_sad_01", "emotion": "sad", "user": "I feel really lonely these days.", "prev": "", "response": "I'm here to listen. Would you like to talk about it?", "note": "held-out"}
+{"id": "live_sad_02", "emotion": "sad", "user": "My father is in the hospital and he's not doing well.", "prev": "", "response": "I'm sorry to hear that. How are you holding up?", "note": "design"}
+{"id": "live_sad_03", "emotion": "sad", "user": "My girlfriend left me yesterday.", "prev": "", "response": "I'm sorry. Break-ups can be difficult.", "note": "held-out"}
+{"id": "live_sad_04", "emotion": "sad", "user": "I lost my job and I don't know what to do.", "prev": "", "response": "I'm sorry to hear that. We could look at your next steps together.", "note": "design"}
+{"id": "live_sad_05", "emotion": "sad", "user": "I miss my old friends from school.", "prev": "", "response": "That's understandable. Have you thought about calling them?", "note": "held-out"}
+{"id": "live_sad_06", "emotion": "sad", "user": "We had to put our cat to sleep last night.", "prev": "", "response": "I'm sorry for your loss.", "note": "design"}
+{"id": "live_sad_07", "emotion": "sad", "user": "My mother passed away last week.", "prev": "", "response": "I'm so sorry for your loss.", "note": "held-out"}
+{"id": "live_sad_08", "emotion": "sad", "user": "I didn't get the part in the play I practised so hard for.", "prev": "", "response": "There will be other chances. What part did you want?", "note": "design"}
+{"id": "live_sad_09", "emotion": "sad", "user": "My husband forgot our anniversary and I cried all night.", "prev": "", "response": "I'm sorry to hear that. Have you talked to him?", "note": "held-out"}
+{"id": "live_sad_10", "emotion": "sad", "user": "I can't have children, the doctor told me today.", "prev": "", "response": "I'm so sorry. That must be hard to hear.", "note": "design"}
+{"id": "live_sad_11", "emotion": "sad", "user": "My son doesn't call me anymore.", "prev": "", "response": "Maybe you could send him a message first.", "note": "held-out"}
+{"id": "live_sad_12", "emotion": "sad", "user": "Our baby didn't make it.", "prev": "", "response": "I'm so sorry for your loss.", "note": "design"}
+{"id": "live_sad_13", "emotion": "sad", "user": "I failed my driving test for the fourth time.", "prev": "", "response": "You can book another test. What went wrong this time?", "note": "held-out"}
+{"id": "live_sad_14", "emotion": "sad", "user": "My best friend is really sick.", "prev": "", "response": "I'm sorry to hear that. I hope they feel better soon.", "note": "design"}
+{"id": "live_sad_15", "emotion": "sad", "user": "I had to sell my grandmother's house.", "prev": "", "response": "That must have been a big decision.", "note": "held-out"}
+{"id": "live_sad_16", "emotion": "sad", "user": "I've been crying a lot since the funeral.", "prev": "", "response": "Grief takes time. Be patient with yourself.", "note": "design"}
+{"id": "live_sad_17", "emotion": "sad", "user": "Nobody remembered my birthday.", "prev": "", "response": "Happy belated birthday. I hope you can still celebrate.", "note": "held-out"}
+{"id": "live_sad_18", "emotion": "sad", "user": "My daughter moved away and the house feels so empty.", "prev": "", "response": "It takes time to adjust. Do you talk often?", "note": "design"}
+{"id": "live_sad_19", "emotion": "sad", "user": "I feel like I'm not good enough for anything.", "prev": "", "response": "I'm sorry you feel that way. You can talk to me.", "note": "held-out"}
+{"id": "live_angry_00", "emotion": "angry", "user": "My landlord kept my deposit.", "prev": "", "response": "I'm sorry to hear that. That must be really frustrating.", "note": "design"}
+{"id": "live_angry_01", "emotion": "angry", "user": "My neighbour smashed my window and laughed about it.", "prev": "", "response": "I'm sorry that happened. You may want to file a police report.", "note": "held-out"}
+{"id": "live_angry_02", "emotion": "angry", "user": "My boss refuses to pay me for the overtime I worked.", "prev": "", "response": "That sounds frustrating. You could check your contract and talk to human resources.", "note": "design"}
+{"id": "live_angry_03", "emotion": "angry", "user": "Somebody stole my bike from outside the library.", "prev": "", "response": "I'm sorry to hear that. Did you have a lock on it?", "note": "held-out"}
+{"id": "live_angry_04", "emotion": "angry", "user": "The mechanic charged me for repairs he never did.", "prev": "", "response": "That's not right. Ask him for an itemised invoice.", "note": "design"}
+{"id": "live_angry_05", "emotion": "angry", "user": "My roommate keeps eating my food and lying about it.", "prev": "", "response": "That sounds annoying. Maybe you could talk to them about it.", "note": "held-out"}
+{"id": "live_angry_06", "emotion": "angry", "user": "The delivery guy threw my package over the fence and broke it.", "prev": "", "response": "I'm sorry about that. You can ask the company for a refund.", "note": "design"}
+{"id": "live_angry_07", "emotion": "angry", "user": "They cancelled my flight and won't give me my money back.", "prev": "", "response": "I'm sorry to hear that. You may be entitled to a refund under airline rules.", "note": "held-out"}
+{"id": "live_angry_08", "emotion": "angry", "user": "My coworker lied to our manager to get me in trouble.", "prev": "", "response": "That must be hard. Do you have any emails that show what happened?", "note": "design"}
+{"id": "live_angry_09", "emotion": "angry", "user": "A guy cut in line and then swore at my wife.", "prev": "", "response": "I'm sorry you had to deal with that. I hope she's okay.", "note": "held-out"}
+{"id": "live_angry_10", "emotion": "angry", "user": "The insurance company is refusing to pay after the crash that wasn't my fault.", "prev": "", "response": "I understand. You can appeal the decision in writing.", "note": "design"}
+{"id": "live_angry_11", "emotion": "angry", "user": "My ex won't let me see my kids even though the court said I can.", "prev": "", "response": "I'm so sorry. You may want to contact your lawyer about the court order.", "note": "held-out"}
+{"id": "live_angry_12", "emotion": "angry", "user": "Someone hacked my account and is messaging my friends for money.", "prev": "", "response": "I'm sorry to hear that. Change your password right away and warn your friends.", "note": "design"}
+{"id": "live_angry_13", "emotion": "angry", "user": "The builder ruined my kitchen and now he's ignoring my calls.", "prev": "", "response": "That sounds stressful. Keep a record of the calls and take photos.", "note": "held-out"}
+{"id": "live_angry_14", "emotion": "angry", "user": "My manager yelled at me in front of the customers.", "prev": "", "response": "I'm sorry that happened to you. Would you like to talk about it?", "note": "design"}
+{"id": "live_angry_15", "emotion": "angry", "user": "They let the drunk driver go with just a warning.", "prev": "", "response": "That's upsetting. You could ask the police for the case details.", "note": "held-out"}
+{"id": "live_angry_16", "emotion": "angry", "user": "People keep dumping their trash in front of my house.", "prev": "", "response": "That sounds frustrating. You can report it to the city council.", "note": "design"}
+{"id": "live_angry_17", "emotion": "angry", "user": "My brother sold my guitar without asking me.", "prev": "", "response": "Oh, I'm sorry. Did he say why he did it?", "note": "held-out"}
+{"id": "live_angry_18", "emotion": "angry", "user": "The company fired me the day before my bonus was due.", "prev": "", "response": "I'm sorry to hear that. You might want to speak with an employment lawyer.", "note": "design"}
+{"id": "live_angry_19", "emotion": "angry", "user": "A teenager was kicking a dog in the park today.", "prev": "", "response": "That's awful. You can report animal abuse to the local authorities.", "note": "held-out"}
+{"id": "live_surprise_00", "emotion": "surprise", "user": "I won the lottery!", "prev": "", "response": "Congratulations! That's incredible news.", "note": "design"}
+{"id": "live_surprise_01", "emotion": "surprise", "user": "My grandma ran a marathon at eighty.", "prev": "", "response": "That's impressive. She must be in great shape.", "note": "held-out"}
+{"id": "live_surprise_02", "emotion": "surprise", "user": "A deer just walked into my living room.", "prev": "", "response": "Stay calm and keep your distance. Open a door so it can leave.", "note": "design"}
+{"id": "live_surprise_03", "emotion": "surprise", "user": "I found out my teacher is actually my cousin.", "prev": "", "response": "That's interesting. How did you find out?", "note": "held-out"}
+{"id": "live_surprise_04", "emotion": "surprise", "user": "My lost wallet came back in the mail after ten years.", "prev": "", "response": "That's great. Was everything still inside?", "note": "design"}
+{"id": "live_surprise_05", "emotion": "surprise", "user": "You won't believe it, I just met Tom Hanks at the gas station.", "prev": "", "response": "That sounds exciting. Did you get to talk to him?", "note": "held-out"}
+{"id": "live_surprise_06", "emotion": "surprise", "user": "My cat learned how to open the fridge.", "prev": "", "response": "That's clever. You may want to get a child lock.", "note": "design"}
+{"id": "live_surprise_07", "emotion": "surprise", "user": "I just found out I'm having triplets.", "prev": "", "response": "Congratulations! That's big news.", "note": "held-out"}
+{"id": "live_surprise_08", "emotion": "surprise", "user": "A stranger paid for everyone's groceries at the store today.", "prev": "", "response": "That's very kind. It must have made people happy.", "note": "design"}
+{"id": "live_surprise_09", "emotion": "surprise", "user": "I dug up a dinosaur bone in my backyard.", "prev": "", "response": "That's fascinating. You should contact a local museum.", "note": "held-out"}
+{"id": "live_surprise_10", "emotion": "surprise", "user": "My phone fell from the tenth floor and it still works.", "prev": "", "response": "That's lucky. It must have a good case.", "note": "design"}
+{"id": "live_surprise_11", "emotion": "surprise", "user": "It turns out my grandfather was a spy.", "prev": "", "response": "That's quite a story. How did you learn that?", "note": "held-out"}
+{"id": "live_surprise_12", "emotion": "surprise", "user": "My baby said a full sentence at eight months.", "prev": "", "response": "That's early. Most babies start talking around their first birthday.", "note": "design"}
+{"id": "live_surprise_13", "emotion": "surprise", "user": "I opened an old book and there was a letter from my great grandmother inside.", "prev": "", "response": "That's special. What did it say?", "note": "held-out"}
+{"id": "live_surprise_14", "emotion": "surprise", "user": "They just told me I've been speaking to the president of the company all day.", "prev": "", "response": "That's something. How did the conversation go?", "note": "design"}
+{"id": "live_surprise_15", "emotion": "surprise", "user": "It's snowing here and it's the middle of July.", "prev": "", "response": "That's unusual. Where are you right now?", "note": "held-out"}
+{"id": "live_surprise_16", "emotion": "surprise", "user": "I got a call from my brother who we thought was dead for twenty years.", "prev": "", "response": "That must be a lot to take in. How are you feeling?", "note": "design"}
+{"id": "live_surprise_17", "emotion": "surprise", "user": "My parrot started speaking Japanese and nobody here speaks it.", "prev": "", "response": "That's interesting. Maybe the previous owner spoke Japanese.", "note": "held-out"}
+{"id": "live_surprise_18", "emotion": "surprise", "user": "I guessed every single number right on the quiz show.", "prev": "", "response": "That's impressive. Congratulations on your win.", "note": "design"}
+{"id": "live_surprise_19", "emotion": "surprise", "user": "A whale jumped right next to our little boat.", "prev": "", "response": "That sounds amazing. I'm glad you're safe.", "note": "held-out"}
+{"id": "live_disgust_00", "emotion": "disgust", "user": "There was a rat in my soup.", "prev": "", "response": "I'm sorry to hear that. You should tell the restaurant right away.", "note": "design"}
+{"id": "live_disgust_01", "emotion": "disgust", "user": "I found a cockroach in my sandwich.", "prev": "", "response": "I'm sorry about that. Don't eat it, and let the shop know.", "note": "held-out"}
+{"id": "live_disgust_02", "emotion": "disgust", "user": "Someone threw up all over the train seat next to me.", "prev": "", "response": "I'm sorry. Try to move to another carriage if you can.", "note": "design"}
+{"id": "live_disgust_03", "emotion": "disgust", "user": "There's a hair in my burger and it's not mine.", "prev": "", "response": "That's unpleasant. You can ask them to replace it.", "note": "held-out"}
+{"id": "live_disgust_04", "emotion": "disgust", "user": "My toilet overflowed and there's poop on the floor.", "prev": "", "response": "That sounds unpleasant. Turn off the water valve first.", "note": "design"}
+{"id": "live_disgust_05", "emotion": "disgust", "user": "The guy next to me keeps picking his nose and eating it.", "prev": "", "response": "That sounds uncomfortable. Maybe you can change seats.", "note": "held-out"}
+{"id": "live_disgust_06", "emotion": "disgust", "user": "I just drank milk that was a month old and it had lumps in it.", "prev": "", "response": "I'm sorry to hear that. Drink some water and watch for symptoms.", "note": "design"}
+{"id": "live_disgust_07", "emotion": "disgust", "user": "My shoe is covered in dog poop and it stinks.", "prev": "", "response": "That's annoying. Let it dry first, then scrape it off.", "note": "held-out"}
+{"id": "live_disgust_08", "emotion": "disgust", "user": "The hotel bathtub was full of somebody's old toenails.", "prev": "", "response": "I'm sorry about that. Ask the front desk for another room.", "note": "design"}
+{"id": "live_disgust_09", "emotion": "disgust", "user": "There were worms crawling in the meat I bought.", "prev": "", "response": "You should throw it away and ask the store for a refund.", "note": "held-out"}
+{"id": "live_disgust_10", "emotion": "disgust", "user": "My dog ate his own vomit this morning.", "prev": "", "response": "That's common for dogs. Call your vet if it keeps happening.", "note": "design"}
+{"id": "live_disgust_11", "emotion": "disgust", "user": "I put my hand in something slimy under the bus seat.", "prev": "", "response": "That's not nice. Wash your hands as soon as you can.", "note": "held-out"}
+{"id": "live_disgust_12", "emotion": "disgust", "user": "The bin juice leaked all over my car and it smells like rotting fish.", "prev": "", "response": "I'm sorry to hear that. Baking soda can help with the smell.", "note": "design"}
+{"id": "live_disgust_13", "emotion": "disgust", "user": "A man on the street spat right on my shoes.", "prev": "", "response": "I'm sorry that happened. Wipe them with some disinfectant.", "note": "held-out"}
+{"id": "live_disgust_14", "emotion": "disgust", "user": "I found a dead mouse floating in our water tank.", "prev": "", "response": "That's a health risk. Don't drink the water until it's cleaned.", "note": "design"}
+{"id": "live_disgust_15", "emotion": "disgust", "user": "My roommate never washes and the whole flat smells of sweat.", "prev": "", "response": "That sounds difficult. You could talk to them politely.", "note": "held-out"}
+{"id": "live_disgust_16", "emotion": "disgust", "user": "There was a used bandage in the swimming pool.", "prev": "", "response": "You should let the staff know so they can clean it.", "note": "design"}
+{"id": "live_disgust_17", "emotion": "disgust", "user": "The chicken I ordered was raw and bloody inside.", "prev": "", "response": "I'm sorry to hear that. Don't eat it, and send it back.", "note": "held-out"}
+{"id": "live_disgust_18", "emotion": "disgust", "user": "I peeled back the carpet and it was crawling with maggots.", "prev": "", "response": "You'll want to call pest control as soon as possible.", "note": "design"}
+{"id": "live_disgust_19", "emotion": "disgust", "user": "My little brother licked the bottom of his shoe.", "prev": "", "response": "Have him rinse his mouth, and keep an eye on him.", "note": "held-out"}

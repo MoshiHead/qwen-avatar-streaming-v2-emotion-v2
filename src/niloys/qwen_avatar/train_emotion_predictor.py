@@ -47,6 +47,7 @@ from qwen_avatar.emotion_text import (LABEL_INDEX, LABELS, NUM_LABELS, asr_style
 
 HERE = Path(__file__).resolve().parent
 CHALLENGE = HERE / "emotion_challenge.jsonl"
+CHALLENGE_LIVE = HERE / "emotion_challenge_live.jsonl"          # polite replies: the user's message decides
 
 
 # ------------------------------------------------------------------ infrastructure
@@ -342,7 +343,7 @@ def main():
     ap.add_argument("--label_smoothing", type=float, default=0.05)
     ap.add_argument("--soft_w", type=float, default=0.3, help="weight of the judge's soft labels")
     ap.add_argument("--prefix_p", type=float, default=0.5, help="share of samples cut at a clause boundary")
-    ap.add_argument("--user_drop", type=float, default=0.05)
+    ap.add_argument("--user_drop", type=float, default=0.0, help="the user's message decides the label: normally never dropped")
     ap.add_argument("--prev_drop", type=float, default=0.4)
     ap.add_argument("--asr_p", type=float, default=0.3)
     ap.add_argument("--class_weights", default="sqrt", choices=["sqrt", "none"])
@@ -354,6 +355,8 @@ def main():
     ap.add_argument("--target_precision", type=float, default=0.85,
                     help="precision of non-neutral decisions used to choose the confidence threshold")
     ap.add_argument("--challenge", default=str(CHALLENGE))
+    ap.add_argument("--min_conf_floor", type=float, default=0.0, help="lowest allowed min_conf (small validation sets cannot measure it)")
+    ap.add_argument("--with_seed", type=int, default=0, help="1: add the hand-written messages (emotion_seed.jsonl) to the training data")
     ap.add_argument("--resume", default="auto", choices=["auto", "never"])
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--device", default="cuda")
@@ -377,11 +380,19 @@ def main():
 
     data = Path(a.data)
     train = normalise_rows(read_jsonl(data / "train.jsonl"))
+    if a.with_seed:
+        import tempfile
+        from qwen_avatar.emotion_starter import write_dataset
+        with tempfile.TemporaryDirectory(prefix="emo_seed_") as d:
+            write_dataset(Path(d))
+            train += normalise_rows(read_jsonl(Path(d) / "train.jsonl"))
     if a.limit_train:
         train = random.Random(a.seed).sample(train, min(a.limit_train, len(train)))
     sets = {s: normalise_rows(read_jsonl(data / f"{s}.jsonl")) for s in ("val", "test", "test_unseen")}
     if a.challenge and Path(a.challenge).exists():
         sets["challenge"] = normalise_rows(read_jsonl(a.challenge))
+    if a.challenge == str(CHALLENGE) and CHALLENGE_LIVE.exists():
+        sets["challenge_live"] = normalise_rows(read_jsonl(CHALLENGE_LIVE))
     if a.limit_eval:
         sets = {k: v[:a.limit_eval] for k, v in sets.items()}
     if not train or not sets.get("val"):
@@ -515,7 +526,7 @@ def main():
     v_logits = predict_logits(raw, tok, v_items, a.max_len, device)
     T = fit_temperature(v_logits, v_y)
     v_p = calibrated_probs(v_logits, T)
-    min_conf = choose_min_conf(v_p, v_y, a.target_precision)
+    min_conf = max(choose_min_conf(v_p, v_y, a.target_precision), a.min_conf_floor)
     decision = {"min_conf": min_conf, "switch_conf": round(max(min_conf + 0.1, 0.6), 2), "margin": 0.2}
     log(f"calibration: temperature {T} (val ECE {ece(calibrated_probs(v_logits, 1.0), v_y):.3f} -> "
         f"{ece(v_p, v_y):.3f}); decision thresholds {decision}")

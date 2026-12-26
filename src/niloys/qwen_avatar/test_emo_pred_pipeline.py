@@ -34,15 +34,15 @@ class FakeBackend:
     def generate(self, prompts, seeds, **_):
         out = []
         for p, s in zip(prompts, seeds):
-            emo = re.search(r"Target emotion of Aiden's reply: (\w+)", p).group(1).lower()
+            emo = re.search(r"Target emotion \([^)]*\): (\w+)", p).group(1).lower()
             rnd = random.Random(s)
             words = " ".join(rnd.choice(WORDS) for _ in range(8))
             hist = []
             if "Earlier turns: none" not in p:
                 hist = [{"user": "Earlier question about " + rnd.choice(WORDS) + ".",
                          "assistant": "Earlier answer about " + rnd.choice(WORDS) + "."}]
-            item = {"situation": "test", "history": hist, "user": f"Tell me about the {rnd.choice(WORDS)} please.",
-                    "response": f"This is a {emo} reply, {words}. It ends here with {rnd.choice(WORDS)}."}
+            item = {"situation": "test", "history": hist, "user": f"Something {emo} happened with the {rnd.choice(WORDS)} and the {rnd.choice(WORDS)} {s % 9973}.",
+                    "response": "I'm sorry to hear that." if s % 2 else f"This is a {emo} reply, {words}. It ends here with {rnd.choice(WORDS)}."}
             out.append("<think>\n\n</think>\n```json\n" + json.dumps(item) + "\n```")
         return out
 
@@ -50,7 +50,8 @@ class FakeBackend:
         res = []
         for p in prompts:
             letters = dict(re.findall(r"^([A-F])\) (\w+) - ", p, flags=re.M))
-            emo = re.search(r"This is a (\w+) reply", p).group(1)
+            assert "sorry to hear" not in p and "LATEST reply" not in p      # the judge never sees Aiden's latest reply
+            emo = re.search(r"LATEST message\): (?:Something )?(\w+)", p).group(1)
             h = sum(map(ord, p)) % 77
             want = emo if h % 7 else ("happy" if emo != "happy" else "sad")
             conf = 0.5 if h % 11 == 0 else 0.9
@@ -103,7 +104,7 @@ class PipelineTests(unittest.TestCase):
         self.assertEqual(D.validate_item(item, {"history": 1}), "missing_history")
 
     def test_judge_orders_map_back_to_labels(self):
-        item = {"history": [], "user": "u", "response": "This is a angry reply."}
+        item = {"history": [], "user": "angry news", "response": "I'm sorry to hear that."}
         msgs = [D.judge_messages(item, o)[1]["content"] for o in D.JUDGE_ORDERS]
         for m, order in zip(msgs, D.JUDGE_ORDERS):
             letters = dict(re.findall(r"^([A-F])\) (\w+) - ", m, flags=re.M))
@@ -153,6 +154,9 @@ class PipelineTests(unittest.TestCase):
         self.assertTrue(any(f[e].get("drop_judge_disagrees", 0) for e in LABELS), f)
         meta = json.loads((ds / "meta.json").read_text())
         self.assertEqual(meta["labels"], list(LABELS))
+        self.assertEqual(meta["label_rule"], "user_message")
+        stock = {r["emotion"] for s in rows for r in rows[s] if r["mode"] == "polite" and r["response"] == "I'm sorry to hear that."}
+        self.assertGreaterEqual(len(stock), 4)                     # the same polite reply survives for several emotions
         deficits = json.loads((self.dir / "deficits.json").read_text())
         self.assertIn("complete", deficits)
         self.assertTrue((self.dir / "reports" / "report.md").exists())

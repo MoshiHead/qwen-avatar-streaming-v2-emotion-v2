@@ -8,6 +8,8 @@ Output: <out>/dataset/{train,val,test,test_unseen}.jsonl, dataset/meta.json,
 Keep rule (all of): generation parsed + format-valid; the blind judge's top class equals the
 target under BOTH option orders; the averaged judge probability of the target >= --min_p; the
 judge put >= --min_mass of its next-token probability on the option letters.
+Mode 'polite' (stock replies such as "I'm sorry to hear that", the same for several emotions on purpose) is deduplicated by the
+user's message instead of the reply and is not opener-capped: otherwise exactly these examples would all be removed.
 Then: exact and near-duplicate removal (also replies that appear with different labels), a cap
 per class on the most frequent openers (no 'I'm so sorry' shortcut), per-class balance with
 the example types (standard / confusable / mismatch / context / request) kept mixed, a split
@@ -176,11 +178,12 @@ def build(a) -> dict:
 
     # ---- duplicates: exact reply, near-duplicate (first 10 words + user), replies with conflicting labels
     labels_of = defaultdict(set)
+    text_key = lambda r: ("user " + norm_key(r["user"])) if r["mode"] == "polite" else norm_key(r["response"])     # noqa: E731
     for r in kept:
-        labels_of[norm_key(r["response"])].add(r["emotion"])
+        labels_of[text_key(r)].add(r["emotion"])
     seen, seen_near, dedup = set(), set(), []
     for r in sorted(kept, key=lambda r: r["id"]):
-        k = norm_key(r["response"])
+        k = text_key(r)
         near = (" ".join(k.split()[:10]), opener(r["user"], 6))
         if len(labels_of[k]) > 1:
             funnel[r["emotion"]]["drop_conflicting_labels"] += 1
@@ -197,7 +200,7 @@ def build(a) -> dict:
     oc, capped = Counter(), []
     for r in sorted(dedup, key=lambda r: stable_hash(r["id"])):
         key = (r["emotion"], r["unseen"], opener(r["response"]))
-        if oc[key] >= cap:
+        if oc[key] >= cap and r["mode"] != "polite":
             funnel[r["emotion"]]["drop_opener_cap"] += 1
             continue
         oc[key] += 1
@@ -272,7 +275,7 @@ def build(a) -> dict:
     rdir.mkdir(exist_ok=True)
     (rdir / "report.json").write_text(json.dumps(rep, indent=1, default=str))
     (rdir / "report.md").write_text(report_md(rep))
-    meta = {"labels": list(LABELS), "splits": {s: sum(counts[s].values()) for s in SPLITS}, "counts": rep["counts"],
+    meta = {"label_rule": "user_message", "labels": list(LABELS), "splits": {s: sum(counts[s].values()) for s in SPLITS}, "counts": rep["counts"],
             "target": a.target, "unseen_target": a.unseen_target, "min_p": a.min_p, "complete": complete,
             "format": "one JSON object per line: id, emotion, label, split, user, prev, history, response, clauses, "
                       "judge_probs, mode, domain, situation, source, gen_model"}

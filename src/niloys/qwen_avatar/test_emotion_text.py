@@ -364,6 +364,31 @@ class ChallengeSetTests(unittest.TestCase):
             self.assertNotIn("<", r["response"])
             self.assertTrue(ET.speech_clauses(r["response"]))
 
+    def test_live_challenge_and_seed_data(self):
+        read = lambda n: [json.loads(x) for x in (HERE / n).read_text(encoding="utf-8").splitlines() if x.strip()]     # noqa: E731
+        live, seed = read("emotion_challenge_live.jsonl"), read("emotion_seed.jsonl")
+        self.assertEqual({sum(r["emotion"] == e for r in live) for e in ET.LABELS}, {20})
+        self.assertGreaterEqual(min(sum(r["emotion"] == e for r in seed) for e in ET.LABELS), 40)
+        key = lambda r: "".join(c for c in r["user"].lower() if c.isalnum())                                          # noqa: E731
+        tests = {key(r) for r in live + read("emotion_challenge.jsonl")}
+        self.assertEqual(tests & {key(r) for r in seed}, set())       # the tests are never trained on
+        self.assertEqual(len({key(r) for r in seed}), len(seed))
+
+    def test_starter_replies_do_not_give_the_emotion_away(self):
+        import tempfile
+        from qwen_avatar import emotion_starter as ST
+        with tempfile.TemporaryDirectory() as d:
+            n = ST.write_dataset(Path(d))
+            rows = [json.loads(x) for x in (Path(d) / "train.jsonl").read_text(encoding="utf-8").splitlines()]
+            val = [json.loads(x) for x in (Path(d) / "val.jsonl").read_text(encoding="utf-8").splitlines()]
+        self.assertEqual(n["train"], len(rows))
+        self.assertEqual({r["user"] for r in rows} & {r["user"] for r in val}, set())
+        by = {}
+        for r in rows:
+            by.setdefault(r["response"], set()).add(r["emotion"])
+        self.assertTrue(all({"sad", "angry", "disgust"} <= by[x] for x in ST.SORRY))
+        self.assertTrue(all({"happy", "surprise"} <= by[x] for x in ST.GLAD))
+
 
 if __name__ == "__main__":
     unittest.main()

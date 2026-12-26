@@ -2,7 +2,7 @@
 
 Each example is one short conversation in Aiden's spoken style - optional earlier turns, the
 user's latest message (written like a speech-recognition transcript) and Aiden's reply - with
-the reply's emotion as the label (emotion_text.DEFINITIONS: the TONE of Aiden's reply).
+the label = the face that fits what the user just told Aiden (emotion_text.DEFINITIONS).
 
 Quality controls
   * planned diversity: 48 domains (+6 domains held out for an unseen-topic test), 16 personas,
@@ -10,7 +10,8 @@ Quality controls
   * hard cases on purpose: confusable wording (e.g. 'sorry' in a neutral clarification, 'I can't
     believe' as outrage vs astonishment), topic vs tone mismatches (a factual answer about a sad
     topic is neutral), context-dependent short replies, emotion shifts across turns;
-  * BLIND second opinion: the same LLM, without the target, picks the expression from the
+  * polite replies on purpose (mode 'polite'): Aiden only says "I'm sorry to hear that", so the user's message decides;
+  * BLIND second opinion: the same LLM, without the target and WITHOUT Aiden's latest reply, picks the expression from the
     conversation as a multiple-choice next-token distribution, under two option orders (removes
     letter bias). An example is kept only if both orders pick the target with enough probability
     (emo_pred_build.py); the averaged distribution becomes the soft label for training.
@@ -120,7 +121,7 @@ OPENING_STYLES = [
 INTENSITIES = [("mild", 0.30), ("moderate", 0.45), ("strong", 0.25)]
 MODES = {   # target -> [(mode, weight)]
     "neutral": [("request", 0.45), ("standard", 0.15), ("mismatch", 0.20), ("confusable", 0.12), ("context", 0.08)],
-    "default": [("standard", 0.50), ("mismatch", 0.12), ("confusable", 0.22), ("context", 0.16)],
+    "default": [("polite", 0.45), ("standard", 0.25), ("confusable", 0.12), ("context", 0.10), ("mismatch", 0.08)],
 }
 
 SYSTEM_GEN = (
@@ -135,11 +136,11 @@ SYSTEM_GEN = (
     "punctuation). Vary names, places, numbers and details; avoid clichés. Return ONLY one JSON object.")
 
 SYSTEM_JUDGE = (
-    "You decide which facial expression an animated avatar must show while the assistant 'Aiden' speaks its "
-    "LATEST reply. Judge the tone of that reply in its conversation - not the topic, not the user's own feelings. "
-    "A plain factual answer about a sad or gross topic is neutral; comforting someone is sad; an outraged reaction "
-    "to an injustice is angry; astonishment at something unexpected is surprise; revulsion at something gross is "
-    "disgust; warmth, joy or celebration is happy.")
+    "You decide which facial expression the animated avatar 'Aiden' must show while answering the user's LATEST "
+    "message. Choose the reaction a warm, attentive friend would have to what the user just told. A question or "
+    "request is neutral, also about a sad or gross topic, when the user only wants information. Someone wronged the "
+    "user or others: angry, not sad. A loss or setback that is nobody's fault: sad. Something physically gross: "
+    "disgust. Something very unlikely or hard to believe: surprise, also when it is good news. Other good news: happy.")
 
 JUDGE_ORDERS = ([0, 1, 2, 3, 4, 5], [3, 5, 0, 4, 2, 1])   # option order per pass (each label moves)
 LETTERS = "ABCDEF"
@@ -201,7 +202,7 @@ def plan_jobs(round_idx: int, needs: dict, unseen_needs: dict | None = None) -> 
 def gen_messages(s: dict) -> list[dict]:
     e = s["emotion"]
     lines = [f"Write one example.\n",
-             f"Target emotion of Aiden's reply: {e.upper()} - {DEFINITIONS[e]}.",
+             f"Target emotion (the face that fits what the user just told Aiden): {e.upper()} - {DEFINITIONS[e]}.",
              f"Intensity: {s['intensity']}.", f"Domain: {s['domain']}."]
     m = s["mode"]
     if m == "request":
@@ -211,11 +212,15 @@ def gen_messages(s: dict) -> list[dict]:
         lines.append(f"The topic is emotionally loaded ({s['loaded']}), but the user only wants information, so Aiden "
                      "answers plainly and factually - a neutral reply without sympathy or emotional words.")
     elif m == "mismatch":
-        lines.append(f"The user's message is about something everyday, but Aiden's reply reacts with {e} to a detail in "
-                     "it (an unexpected fact, an unfair practice, a gross detail, a happy coincidence ...).")
+        lines.append(f"The user's message is about something everyday, but one detail in it calls for a {e} reaction "
+                     "(an unexpected fact, an unfair practice, a gross detail, a happy coincidence ...).")
+    elif m == "polite":
+        lines.append("Aiden's reply is plain and polite and does NOT show the emotion: a stock phrase (like 'I'm sorry to hear "
+                     "that', 'That must be difficult', 'Congratulations', 'That's interesting'), a practical tip or a simple "
+                     f"follow-up question. Only the user's message makes clear that {e.upper()} is the fitting face.")
     elif m == "confusable":
         lines.append(f"Make it a HARD example: Aiden's reply contains {s['cue']} - wording that could suggest "
-                     f"{s['other'].upper()} - yet anyone hearing it must clearly perceive the reply as {e.upper()}.")
+                     f"{s['other'].upper()} - yet what the user told clearly calls for {e.upper()}.")
     elif m == "context":
         lines.append("Aiden's reply is short (at most 12 words) and its emotion is clear only together with the "
                      "user's message: the reply alone could be read in more than one way.")
@@ -232,33 +237,36 @@ def gen_messages(s: dict) -> list[dict]:
         lines.append("Earlier turns: none (history is an empty list).")
     words = {1: 22, 2: 40, 3: 60}[s["sentences"]]
     rule = f"Aiden's latest reply: {s['sentences']} sentence{'s' if s['sentences'] > 1 else ''}, at most {words} words. "
-    rule += s["opening"]
-    if s["avoid"]:
+    if m != "polite":
+        rule += s["opening"]
+    if s["avoid"] and m != "polite":
         rule += " Do not begin with: " + ", ".join(f"'{o}'" for o in AVOID_OPENERS[e]) + "."
     rule += (" Naming the feeling directly is allowed." if s["explicit_ok"] else
              " Express the emotion through natural wording; do not name the emotion itself.")
     lines.append(rule)
-    lines.append(f"The label is about the TONE of Aiden's latest reply: hearing only that reply in this conversation, "
-                 f"a person must clearly perceive it as {e.upper()}.")
+    lines.append(f"The label is about the USER's latest message: someone who reads only that message (and the earlier turns), "
+                 f"without Aiden's reply, must clearly choose {e.upper()} as the fitting reaction. The user does not name the "
+                 "reaction.")
     lines.append('\nJSON format: {"situation": "<one sentence>", "history": [{"user": "...", "assistant": "..."}], '
                  '"user": "...", "response": "..."}')
     return [{"role": "system", "content": SYSTEM_GEN}, {"role": "user", "content": "\n".join(lines)}]
 
 
-def conversation_text(item: dict) -> str:
+def conversation_text(item: dict, reply: bool = True) -> str:
     rows = []
     for t in item.get("history") or []:
         rows.append(f"User: {t['user']}")
         rows.append(f"Aiden: {t['assistant']}")
-    rows.append(f"User: {item['user']}")
-    rows.append(f"Aiden (LATEST reply): {item['response']}")
+    rows.append(f"User{'' if reply else ' (LATEST message)'}: {item['user']}")
+    if reply:
+        rows.append(f"Aiden (LATEST reply): {item['response']}")
     return "\n".join(rows)
 
 
 def judge_messages(item: dict, order) -> list[dict]:
     opts = "\n".join(f"{LETTERS[k]}) {LABELS[i]} - {DEFINITIONS[LABELS[i]]}" for k, i in enumerate(order))
-    user = (f"Conversation:\n{conversation_text(item)}\n\nOptions:\n{opts}\n\n"
-            "Which expression must the avatar show while Aiden speaks the LATEST reply? Answer with one letter only.")
+    user = (f"Conversation:\n{conversation_text(item, reply=False)}\n\nOptions:\n{opts}\n\n"
+            "Which expression must Aiden show while answering the LATEST message? Answer with one letter only.")
     return [{"role": "system", "content": SYSTEM_JUDGE}, {"role": "user", "content": user}]
 
 
@@ -612,6 +620,17 @@ def cmd_smoke(a):
     if a.out:
         Path(a.out).parent.mkdir(parents=True, exist_ok=True)
         _atomic_lines(Path(a.out), recs)
+    # the judge decides every label: test it on hand-written messages with known answers before hours of generation
+    hand = read_jsonl(Path(__file__).with_name("emotion_challenge_live.jsonl"))
+    items = [{"history": [], "user": r["user"], "response": r["response"]} for r in hand]
+    hit = {e: [0, 0] for e in LABELS}
+    for r, j in zip(hand, judge_items(backend, items)):
+        top = LABELS[max(range(len(LABELS)), key=lambda i: j["probs"][i])] if j else "-"
+        hit[r["emotion"]][0] += top == r["emotion"]
+        hit[r["emotion"]][1] += 1
+        if top != r["emotion"]:
+            print(f"   judge: {r['emotion']} -> {top} | {r['user']}")
+    stats["judge_check"] = {e: round(a_ / max(1, b_), 3) for e, (a_, b_) in hit.items()}
     print("\nSMOKE " + json.dumps(stats), flush=True)
 
 

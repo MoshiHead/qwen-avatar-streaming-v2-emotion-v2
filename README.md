@@ -439,15 +439,17 @@ user ─► Whisper ─► Qwen3.5 (Aiden) ─► clause text ─┬─► Qwen-
 **Why text + context (not audio).** Every reply clause exists as text before its audio
 (`live_session.speak`: clause → TTS → avatar), so a text classifier decides while Qwen-TTS synthesises:
 zero added latency. Qwen-TTS speaks one fixed voice without emotion control, so the audio would not carry
-the intended emotion anyway. The label is the **tone of Aiden's reply** (consoling = sad, outrage on the
-user's behalf = angry, factual answer about a sad topic = neutral), decided from
+the intended emotion anyway. The label is **the face that fits what the user just said** ("My dog died" = sad, "My
+landlord kept my deposit" = angry, "There was a rat in my soup" = disgust, a plain question = neutral). Until 2026-12-26 it
+was the tone of Aiden's reply; Aiden answers all three with "I'm sorry to hear that", so angry and disgust became sad or
+neutral. Datasets made with the old rule must not be reused (notebook 08 refuses them). Decided from
 `A = Aiden's reply so far` and `B = "User: … | Aiden before: …"` (`qwen_avatar.emotion_text.model_inputs`,
 the same function in training and at runtime).
 
 * **07** (`qwen_avatar.emo_pred_data` / `emo_pred_build`, env `./env-emogen`): Qwen3-4B/8B/14B (chosen by
   GPU memory, thinking off, vLLM or transformers) writes conversations in Aiden's style per planned
   scenario (48 domains + 6 held out, 16 personas, confusable wording, topic ≠ tone, context-only replies,
-  emotion shifts); the same LLM, **blind to the target**, judges each reply (two option orders); only
+  emotion shifts); the same LLM, **blind to the target and to Aiden's reply**, judges each user message (two option orders); only
   agreeing, confident, deduplicated, balanced examples are kept. Default 5 000 per emotion + 250 per
   emotion from unseen domains, 1-3 rounds, one process per GPU (1-4), resumable chunks, distribution report.
 * **08** (`qwen_avatar.train_emotion_predictor`, project env): RoBERTa classifier (6 layers, 82 M) from
@@ -472,8 +474,10 @@ the new face needed 1-2 s; the crossfade also started from a frozen pose. The se
 (`engine.FADE_FRAMES`). Both faces follow the speech during the fade; with one emotion shown the motion is unchanged.
 `--warm_emotions` (`AVATAR_WARM_EMOTIONS`, default 1). Test: `tools/dev/test_auto_emotion_cpu.py`.
 
-**Starter predictor.** Without a trained predictor, notebook 04 packs the public base classifier of notebook 08
-(`qwen_avatar.emotion_starter`, no training; about 3 of 4 challenge replies right). Search order in notebook 04:
+**Starter predictor.** Without a trained predictor, notebook 04 trains a small one itself, once
+(`qwen_avatar.emotion_starter`: base classifier + 426 hand-written messages in `emotion_seed.jsonl`, each with several polite
+replies; about 6 min on a CPU). `emotion_challenge_live.jsonl` (120 realistic messages with polite replies) is the
+check and is never trained on. Search order in notebook 04:
 `EMOTION_PREDICTOR_PATH` / `_REPO` / `_FILE`, notebook 08's export on the volume, `EMOTION_MODELS_REPO`, starter. The Emotion cell lists the
 last clauses with the predicted and the shown emotion (`GET /emotion` -> `auto_history`).
 

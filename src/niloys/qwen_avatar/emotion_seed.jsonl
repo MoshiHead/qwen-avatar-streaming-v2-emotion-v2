@@ -1,0 +1,426 @@
+{"emotion": "angry", "user": "The bank charged me a fee they promised to waive."}
+{"emotion": "angry", "user": "Some guy scratched my car and drove away."}
+{"emotion": "angry", "user": "My neighbour plays loud music at three in the morning every night."}
+{"emotion": "angry", "user": "They promised me a raise and gave it to somebody else."}
+{"emotion": "angry", "user": "The plumber took my money and never showed up."}
+{"emotion": "angry", "user": "My cousin borrowed my laptop and broke it and says it's my fault."}
+{"emotion": "angry", "user": "A cyclist hit my mom and just kept going."}
+{"emotion": "angry", "user": "The store won't take back the broken TV they sold me."}
+{"emotion": "angry", "user": "My boss made me work on my day off again without asking."}
+{"emotion": "angry", "user": "Someone broke into our house last night and took everything."}
+{"emotion": "angry", "user": "My colleague keeps stealing my ideas."}
+{"emotion": "angry", "user": "The phone company keeps billing me after I cancelled."}
+{"emotion": "angry", "user": "A teacher called my daughter stupid."}
+{"emotion": "angry", "user": "They evicted my friend with no notice."}
+{"emotion": "angry", "user": "The seller sent me an empty box and won't answer."}
+{"emotion": "angry", "user": "My flatmate read my private diary."}
+{"emotion": "angry", "user": "The taxi driver took a longer route to charge me more."}
+{"emotion": "angry", "user": "My uncle cheated my father out of the family land."}
+{"emotion": "angry", "user": "Kids threw rocks at the homeless man on our street."}
+{"emotion": "angry", "user": "The doctor ignored me and laughed at my pain."}
+{"emotion": "angry", "user": "They raised my rent by forty percent for nothing."}
+{"emotion": "angry", "user": "The airline gave my seat to someone else."}
+{"emotion": "angry", "user": "My sister crashed my car and didn't even tell me."}
+{"emotion": "angry", "user": "A scammer pretended to be the police and took my savings."}
+{"emotion": "angry", "user": "The gym won't let me cancel my membership."}
+{"emotion": "angry", "user": "My stepdad hits my little brother."}
+{"emotion": "angry", "user": "The politician took bribes and got away with it."}
+{"emotion": "angry", "user": "The school does nothing about the bullies hurting my son."}
+{"emotion": "angry", "user": "My partner has been lying to me for months."}
+{"emotion": "angry", "user": "Somebody used my credit card to buy a phone."}
+{"emotion": "angry", "user": "The waiter was rude to us because of our accent."}
+{"emotion": "angry", "user": "My employer hasn't paid me in two months."}
+{"emotion": "angry", "user": "The guy parked in the disabled spot and laughed at me."}
+{"emotion": "angry", "user": "They tore down our playground to build a parking lot."}
+{"emotion": "angry", "user": "My friend told everyone my secret."}
+{"emotion": "angry", "user": "The hospital sent me a bill for something I never had."}
+{"emotion": "angry", "user": "The landlord won't fix the heating and it's freezing."}
+{"emotion": "angry", "user": "My brother in law insulted my wife at dinner."}
+{"emotion": "angry", "user": "Someone poisoned my neighbour's dog on purpose."}
+{"emotion": "angry", "user": "The customer threw coffee at me."}
+{"emotion": "angry", "user": "The company knew the brakes were bad and sold the car anyway."}
+{"emotion": "angry", "user": "My ex took the money from our joint account."}
+{"emotion": "angry", "user": "They blamed me for a mistake my manager made."}
+{"emotion": "angry", "user": "The movers broke my piano and refuse to pay."}
+{"emotion": "angry", "user": "He keeps texting me after I told him to stop."}
+{"emotion": "angry", "user": "The factory is poisoning our river and nobody stops them."}
+{"emotion": "angry", "user": "Someone keeps leaving garbage at my door on purpose."}
+{"emotion": "angry", "user": "The coach made fun of my daughter in front of the team."}
+{"emotion": "angry", "user": "Somebody hurt my cat on purpose."}
+{"emotion": "angry", "user": "They filmed an old lady falling and laughed."}
+{"emotion": "angry", "user": "The nurse shouted at my grandmother."}
+{"emotion": "angry", "user": "My coworker made fun of my accent again."}
+{"emotion": "angry", "user": "They sold my mother a fake medicine."}
+{"emotion": "angry", "user": "The insurance won't pay for anything they promised."}
+{"emotion": "angry", "user": "The company let me go so they don't have to pay my bonus."}
+{"emotion": "angry", "user": "My classmate lied to the teacher and I got punished."}
+{"emotion": "angry", "user": "The garage billed me for work they didn't do."}
+{"emotion": "angry", "user": "My manager humiliated me in the meeting."}
+{"emotion": "angry", "user": "They keep dumping building waste on our land."}
+{"emotion": "angry", "user": "A man grabbed my phone and ran off."}
+{"emotion": "angry", "user": "The council ignored all our complaints."}
+{"emotion": "surprise", "user": "I won a brand new car in a competition."}
+{"emotion": "surprise", "user": "My grandfather just got married at ninety two."}
+{"emotion": "surprise", "user": "I opened the door and there was an ostrich in the yard."}
+{"emotion": "surprise", "user": "I found out I was adopted."}
+{"emotion": "surprise", "user": "My lottery numbers came up twice in one year."}
+{"emotion": "surprise", "user": "I ran into my childhood best friend on the other side of the world."}
+{"emotion": "surprise", "user": "My old coin turned out to be worth a million dollars."}
+{"emotion": "surprise", "user": "My dog dialled the emergency number by himself."}
+{"emotion": "surprise", "user": "I just found a secret room behind my bookshelf."}
+{"emotion": "surprise", "user": "The doctor says there are two babies not one."}
+{"emotion": "surprise", "user": "I got a letter that was posted fifty years ago."}
+{"emotion": "surprise", "user": "A famous singer moved in next door to us."}
+{"emotion": "surprise", "user": "I woke up and my hair had turned completely white."}
+{"emotion": "surprise", "user": "A bear was sitting in my neighbour's hot tub."}
+{"emotion": "surprise", "user": "My son aged five just beat a chess master."}
+{"emotion": "surprise", "user": "I got a hundred percent on a test I didn't study for."}
+{"emotion": "surprise", "user": "The parking ticket machine gave me five hundred dollars."}
+{"emotion": "surprise", "user": "A meteorite landed in our garden last night."}
+{"emotion": "surprise", "user": "My shy sister just won a singing contest on TV."}
+{"emotion": "surprise", "user": "I found my wedding ring inside a carrot."}
+{"emotion": "surprise", "user": "They closed the whole street and gave us a surprise parade."}
+{"emotion": "surprise", "user": "My boss gave me his house keys and said it's yours."}
+{"emotion": "surprise", "user": "My twin and I had the same dream last night."}
+{"emotion": "surprise", "user": "A total stranger knew my name and my birthday."}
+{"emotion": "surprise", "user": "My great aunt left me a castle in Scotland."}
+{"emotion": "surprise", "user": "It's thirty degrees here in January."}
+{"emotion": "surprise", "user": "I caught a fish as big as me."}
+{"emotion": "surprise", "user": "My car started driving by itself."}
+{"emotion": "surprise", "user": "My ex husband is my new boss."}
+{"emotion": "surprise", "user": "I just discovered my wife used to be an astronaut."}
+{"emotion": "surprise", "user": "A goat got on the bus this morning and sat down."}
+{"emotion": "surprise", "user": "Our quiet village is suddenly on the world news."}
+{"emotion": "surprise", "user": "My cat came back after five years missing."}
+{"emotion": "surprise", "user": "I guessed the exact number of sweets in the jar."}
+{"emotion": "surprise", "user": "I just got a phone call from the king's office."}
+{"emotion": "surprise", "user": "There was a snake in my mailbox and it had a ribbon on."}
+{"emotion": "surprise", "user": "The old lamp from the attic is real gold."}
+{"emotion": "surprise", "user": "My baby was born on the same day and hour as me."}
+{"emotion": "surprise", "user": "They offered me the leading role and I only went to watch."}
+{"emotion": "surprise", "user": "I met a man who looks exactly like me."}
+{"emotion": "surprise", "user": "My plant grew two feet in one night."}
+{"emotion": "surprise", "user": "I sold my doodle for ten thousand dollars."}
+{"emotion": "surprise", "user": "The plane landed two hours early."}
+{"emotion": "surprise", "user": "My grandmother speaks seven languages and never told us."}
+{"emotion": "surprise", "user": "A bird flew in and landed on my head during the wedding."}
+{"emotion": "surprise", "user": "I hit the jackpot."}
+{"emotion": "surprise", "user": "We won a million in the lottery."}
+{"emotion": "surprise", "user": "I just won the raffle, I never win anything."}
+{"emotion": "surprise", "user": "I bought one ticket and it was the winning one."}
+{"emotion": "surprise", "user": "I won a trip around the world."}
+{"emotion": "surprise", "user": "They drew my name out of fifty thousand people."}
+{"emotion": "surprise", "user": "I can't believe it, I won the grand prize."}
+{"emotion": "surprise", "user": "I scratched a card and won fifty thousand."}
+{"emotion": "surprise", "user": "My uncle won the lottery for the second time."}
+{"emotion": "surprise", "user": "A nine year old just finished university."}
+{"emotion": "surprise", "user": "My neighbour is a hundred and four and still drives."}
+{"emotion": "surprise", "user": "My lost ring turned up in the garden after thirty years."}
+{"emotion": "surprise", "user": "My cat opened the front door by herself."}
+{"emotion": "surprise", "user": "My dog said mama, I swear."}
+{"emotion": "surprise", "user": "There's a peacock on my roof."}
+{"emotion": "surprise", "user": "A deer ran through the supermarket."}
+{"emotion": "surprise", "user": "I got free groceries from a stranger."}
+{"emotion": "surprise", "user": "I just met a movie star at the bakery."}
+{"emotion": "surprise", "user": "I just found out the cleaner owns the whole company."}
+{"emotion": "surprise", "user": "My brother came back after everyone thought he was gone."}
+{"emotion": "disgust", "user": "There is mould all over the bread I just ate."}
+{"emotion": "disgust", "user": "I found a fly in my coffee."}
+{"emotion": "disgust", "user": "The kitchen sink is clogged with old grease and hair."}
+{"emotion": "disgust", "user": "Someone peed in the elevator."}
+{"emotion": "disgust", "user": "My sandwich had a band aid in it."}
+{"emotion": "disgust", "user": "The baby's diaper leaked all over my lap."}
+{"emotion": "disgust", "user": "I sat on a chewed gum on the bus."}
+{"emotion": "disgust", "user": "The fridge broke and all the meat went rotten."}
+{"emotion": "disgust", "user": "A pigeon pooped on my head."}
+{"emotion": "disgust", "user": "There are bedbugs in our hotel room."}
+{"emotion": "disgust", "user": "My cat brought a half eaten mouse into my bed."}
+{"emotion": "disgust", "user": "The cook sneezed on my pizza."}
+{"emotion": "disgust", "user": "I smelled something and it was a dead rat under the floor."}
+{"emotion": "disgust", "user": "The yoghurt had green fuzz on it."}
+{"emotion": "disgust", "user": "A man was cutting his toenails on the plane."}
+{"emotion": "disgust", "user": "I stepped in vomit outside the bar."}
+{"emotion": "disgust", "user": "The public pool had something brown floating in it."}
+{"emotion": "disgust", "user": "My brother burps in people's faces."}
+{"emotion": "disgust", "user": "There was a slug in my salad."}
+{"emotion": "disgust", "user": "The toilet at the station was covered in filth."}
+{"emotion": "disgust", "user": "He wiped his sweaty armpits with my towel."}
+{"emotion": "disgust", "user": "I bit into a rotten egg."}
+{"emotion": "disgust", "user": "The bathroom drain smells like sewage."}
+{"emotion": "disgust", "user": "My roommate leaves used cotton swabs on the table."}
+{"emotion": "disgust", "user": "There were lice crawling in her hair."}
+{"emotion": "disgust", "user": "I found chewed food stuck under the table."}
+{"emotion": "disgust", "user": "The dog licked a dead frog and then licked my face."}
+{"emotion": "disgust", "user": "The water from the tap came out brown and smelly."}
+{"emotion": "disgust", "user": "Someone spit in my drink."}
+{"emotion": "disgust", "user": "The mattress had yellow stains all over it."}
+{"emotion": "disgust", "user": "There are maggots in the cat food."}
+{"emotion": "disgust", "user": "He eats with dirty hands after cleaning the toilet."}
+{"emotion": "disgust", "user": "The garbage bag burst and the slime ran down my leg."}
+{"emotion": "disgust", "user": "I found a tooth in my burger."}
+{"emotion": "disgust", "user": "The fish market floor was covered in guts."}
+{"emotion": "disgust", "user": "My shower is full of black slime."}
+{"emotion": "disgust", "user": "There was a dead cockroach in my cereal box."}
+{"emotion": "disgust", "user": "The kid next to me sneezed snot all over my arm."}
+{"emotion": "disgust", "user": "The milk came out in chunks into my tea."}
+{"emotion": "disgust", "user": "I touched something wet and hairy in the drain."}
+{"emotion": "disgust", "user": "His feet smell so bad I almost threw up."}
+{"emotion": "disgust", "user": "The sausage was grey and slimy."}
+{"emotion": "disgust", "user": "They served us rice with ants in it."}
+{"emotion": "disgust", "user": "Someone smeared something on the bathroom wall."}
+{"emotion": "disgust", "user": "The leftovers were crawling with bugs."}
+{"emotion": "happy", "user": "I passed all my exams."}
+{"emotion": "happy", "user": "We bought our first house today."}
+{"emotion": "happy", "user": "My brother is coming home from the army next week."}
+{"emotion": "happy", "user": "I got accepted to my dream college."}
+{"emotion": "happy", "user": "My daughter said she's proud of me."}
+{"emotion": "happy", "user": "We're expecting a baby."}
+{"emotion": "happy", "user": "I'm going on holiday tomorrow."}
+{"emotion": "happy", "user": "I finished writing my book."}
+{"emotion": "happy", "user": "My wife surprised me with breakfast in bed."}
+{"emotion": "happy", "user": "My puppy learned to sit today."}
+{"emotion": "happy", "user": "I made a new friend at work."}
+{"emotion": "happy", "user": "It's my birthday today."}
+{"emotion": "happy", "user": "We won our football match."}
+{"emotion": "happy", "user": "I finally got my driver's licence."}
+{"emotion": "happy", "user": "My mom is cooking my favourite dinner tonight."}
+{"emotion": "happy", "user": "I got engaged last night."}
+{"emotion": "happy", "user": "My test results came back and I'm healthy."}
+{"emotion": "happy", "user": "I just finished my first ten kilometre run."}
+{"emotion": "happy", "user": "My band is playing our first concert on Saturday."}
+{"emotion": "happy", "user": "My son got the lead in the school play."}
+{"emotion": "happy", "user": "I'm so excited, the holidays start tomorrow."}
+{"emotion": "happy", "user": "My little sister is getting married."}
+{"emotion": "happy", "user": "I got a scholarship."}
+{"emotion": "happy", "user": "We danced all night at the party."}
+{"emotion": "happy", "user": "You're the best, thank you for helping me."}
+{"emotion": "happy", "user": "I baked a cake and everybody loved it."}
+{"emotion": "happy", "user": "My business made its first sale."}
+{"emotion": "happy", "user": "My grandparents celebrated fifty years of marriage."}
+{"emotion": "happy", "user": "The kids gave me a card saying best dad."}
+{"emotion": "happy", "user": "I finally finished my degree."}
+{"emotion": "happy", "user": "I'm having such a great day."}
+{"emotion": "happy", "user": "My flight tickets to Italy are booked."}
+{"emotion": "happy", "user": "We're having a picnic by the lake."}
+{"emotion": "happy", "user": "My article got published."}
+{"emotion": "happy", "user": "I got my dream job in Paris."}
+{"emotion": "happy", "user": "My baby smiled at me for the first time."}
+{"emotion": "happy", "user": "I'm in love."}
+{"emotion": "happy", "user": "The school choir won first prize."}
+{"emotion": "happy", "user": "I cooked dinner and my kids asked for more."}
+{"emotion": "happy", "user": "We adopted a kitten and she's so cute."}
+{"emotion": "happy", "user": "I got the day off and the sun is shining."}
+{"emotion": "happy", "user": "My tomatoes finally ripened and they're delicious."}
+{"emotion": "happy", "user": "My best friend had her baby and they're both well."}
+{"emotion": "happy", "user": "I've been sober for one year today."}
+{"emotion": "happy", "user": "My team at work threw me a party."}
+{"emotion": "happy", "user": "I repaired my bike all by myself."}
+{"emotion": "happy", "user": "I made fresh pasta and it turned out perfect."}
+{"emotion": "happy", "user": "We got really good seats for the show."}
+{"emotion": "happy", "user": "My essay was accepted."}
+{"emotion": "happy", "user": "I finally finished the puzzle."}
+{"emotion": "happy", "user": "I cleaned the whole house and it feels great."}
+{"emotion": "happy", "user": "My new haircut looks really good."}
+{"emotion": "happy", "user": "My boss said I did a great job."}
+{"emotion": "happy", "user": "We finally beat our rivals."}
+{"emotion": "happy", "user": "This new game is so much fun."}
+{"emotion": "happy", "user": "My new skateboard is sick, I love it."}
+{"emotion": "happy", "user": "I grew my first strawberries."}
+{"emotion": "happy", "user": "I'm so proud of my little brother."}
+{"emotion": "happy", "user": "I finally understood calculus."}
+{"emotion": "happy", "user": "The holiday photos came out beautifully."}
+{"emotion": "happy", "user": "We're having pancakes for breakfast."}
+{"emotion": "sad", "user": "My grandpa passed away last night."}
+{"emotion": "sad", "user": "I feel so alone since I moved here."}
+{"emotion": "sad", "user": "My wife was diagnosed with cancer."}
+{"emotion": "sad", "user": "My boyfriend broke up with me."}
+{"emotion": "sad", "user": "I didn't get into medical school."}
+{"emotion": "sad", "user": "Our dog has to be put down tomorrow."}
+{"emotion": "sad", "user": "I lost the baby."}
+{"emotion": "sad", "user": "My parents are getting divorced."}
+{"emotion": "sad", "user": "I haven't seen my children in two years."}
+{"emotion": "sad", "user": "My best friend died in an accident."}
+{"emotion": "sad", "user": "I can't stop thinking about my late husband."}
+{"emotion": "sad", "user": "I got rejected by every job I applied for."}
+{"emotion": "sad", "user": "My brother is in prison and I miss him."}
+{"emotion": "sad", "user": "I failed the final exam and lost my place."}
+{"emotion": "sad", "user": "I don't have any friends."}
+{"emotion": "sad", "user": "My hamster died and my daughter won't stop crying."}
+{"emotion": "sad", "user": "We had to leave our country because of the war."}
+{"emotion": "sad", "user": "My house burned down and I lost all my photos."}
+{"emotion": "sad", "user": "My mum doesn't remember my name anymore."}
+{"emotion": "sad", "user": "I can't afford to visit my family this Christmas."}
+{"emotion": "sad", "user": "They cancelled my grandmother's last visit."}
+{"emotion": "sad", "user": "I'm so homesick."}
+{"emotion": "sad", "user": "My childhood home was sold today."}
+{"emotion": "sad", "user": "I've been feeling very down lately."}
+{"emotion": "sad", "user": "My cat ran away and hasn't come back."}
+{"emotion": "sad", "user": "I had to give away my dog because of my allergy."}
+{"emotion": "sad", "user": "My husband is leaving for a year tomorrow."}
+{"emotion": "sad", "user": "Nobody came to my recital."}
+{"emotion": "sad", "user": "I lost my mother's necklace, it was all I had of her."}
+{"emotion": "sad", "user": "My knee injury means I can't dance anymore."}
+{"emotion": "sad", "user": "I feel like a failure."}
+{"emotion": "sad", "user": "My friends went on a trip and didn't invite me."}
+{"emotion": "sad", "user": "My teacher who believed in me has died."}
+{"emotion": "sad", "user": "My little girl is in hospital again."}
+{"emotion": "sad", "user": "The doctors say there is nothing more they can do."}
+{"emotion": "sad", "user": "I miss how things used to be."}
+{"emotion": "sad", "user": "I spent my birthday alone."}
+{"emotion": "sad", "user": "My business went bankrupt after ten years."}
+{"emotion": "sad", "user": "It's the anniversary of my son's death."}
+{"emotion": "sad", "user": "I had to say goodbye to my best friend at the airport."}
+{"emotion": "sad", "user": "My sister won't talk to me anymore and it hurts."}
+{"emotion": "sad", "user": "My dad never said he loved me."}
+{"emotion": "sad", "user": "I'm crying and I don't know why."}
+{"emotion": "sad", "user": "Our wedding got cancelled."}
+{"emotion": "sad", "user": "She said she doesn't love me anymore."}
+{"emotion": "sad", "user": "I didn't get the role I wanted so much."}
+{"emotion": "sad", "user": "I trained for months and I didn't make the team."}
+{"emotion": "sad", "user": "We didn't get the house we were hoping for."}
+{"emotion": "sad", "user": "My plants all died while I was away."}
+{"emotion": "sad", "user": "I really miss my dog."}
+{"emotion": "sad", "user": "I wasn't chosen for the choir."}
+{"emotion": "sad", "user": "My favourite teacher is leaving."}
+{"emotion": "sad", "user": "My grandson moved so far away."}
+{"emotion": "neutral", "user": "What time does the train leave?"}
+{"emotion": "neutral", "user": "How far is it to the station?"}
+{"emotion": "neutral", "user": "Set an alarm for seven."}
+{"emotion": "neutral", "user": "What's fifteen times twelve?"}
+{"emotion": "neutral", "user": "Can you explain how a mortgage works?"}
+{"emotion": "neutral", "user": "What's the capital of Peru?"}
+{"emotion": "neutral", "user": "How do I change a tyre?"}
+{"emotion": "neutral", "user": "What's a good recipe for lentil soup?"}
+{"emotion": "neutral", "user": "I'm going to the supermarket later."}
+{"emotion": "neutral", "user": "How long does it take to boil an egg?"}
+{"emotion": "neutral", "user": "Who wrote Romeo and Juliet?"}
+{"emotion": "neutral", "user": "What does this error message mean?"}
+{"emotion": "neutral", "user": "I work in an office downtown."}
+{"emotion": "neutral", "user": "How do vaccines work?"}
+{"emotion": "neutral", "user": "What day is it today?"}
+{"emotion": "neutral", "user": "Can you spell necessary?"}
+{"emotion": "neutral", "user": "How many calories are in a banana?"}
+{"emotion": "neutral", "user": "What's the best way to clean a carpet?"}
+{"emotion": "neutral", "user": "How do I treat food poisoning?"}
+{"emotion": "neutral", "user": "What causes earthquakes?"}
+{"emotion": "neutral", "user": "Tell me about black holes."}
+{"emotion": "neutral", "user": "What was the death toll of the Titanic?"}
+{"emotion": "neutral", "user": "How do I write a complaint letter?"}
+{"emotion": "neutral", "user": "Which phone has a better battery?"}
+{"emotion": "neutral", "user": "I have two brothers."}
+{"emotion": "neutral", "user": "I usually take the bus to work."}
+{"emotion": "neutral", "user": "What's the euro exchange rate?"}
+{"emotion": "neutral", "user": "How do I get to the museum from here?"}
+{"emotion": "neutral", "user": "Is the pharmacy open on Sunday?"}
+{"emotion": "neutral", "user": "What are the rules of chess?"}
+{"emotion": "neutral", "user": "Can you repeat that please?"}
+{"emotion": "neutral", "user": "Okay thanks, and how much does it cost?"}
+{"emotion": "neutral", "user": "Good morning."}
+{"emotion": "neutral", "user": "What happens at a funeral?"}
+{"emotion": "neutral", "user": "How do I file for divorce?"}
+{"emotion": "neutral", "user": "What does an oncologist do?"}
+{"emotion": "neutral", "user": "Turn it off after ten minutes."}
+{"emotion": "neutral", "user": "I think it's the blue one."}
+{"emotion": "neutral", "user": "What size shoes should I order?"}
+{"emotion": "neutral", "user": "Can you recommend a book about history?"}
+{"emotion": "neutral", "user": "How do I remove mould from the bathroom?"}
+{"emotion": "neutral", "user": "What's the difference between a crocodile and an alligator?"}
+{"emotion": "neutral", "user": "Let me check my calendar."}
+{"emotion": "neutral", "user": "Who is the president of France?"}
+{"emotion": "neutral", "user": "How do lotteries work?"}
+{"emotion": "neutral", "user": "Who invented the telephone?"}
+{"emotion": "neutral", "user": "Who was the first king of England?"}
+{"emotion": "neutral", "user": "What's the capital of Canada?"}
+{"emotion": "neutral", "user": "Why do cats purr?"}
+{"emotion": "neutral", "user": "Why is grass green?"}
+{"emotion": "neutral", "user": "How do birds find their way?"}
+{"emotion": "neutral", "user": "Sorry, what did you say?"}
+{"emotion": "neutral", "user": "Sorry, when does the bank open?"}
+{"emotion": "neutral", "user": "Could you say that again?"}
+{"emotion": "neutral", "user": "How are you doing?"}
+{"emotion": "neutral", "user": "How are you this morning?"}
+{"emotion": "neutral", "user": "Hi, what can you do?"}
+{"emotion": "neutral", "user": "What shouldn't I put in the microwave?"}
+{"emotion": "neutral", "user": "Is it safe to mix cleaning products?"}
+{"emotion": "neutral", "user": "How long can chicken stay in the fridge?"}
+{"emotion": "neutral", "user": "What kills germs on a cutting board?"}
+{"emotion": "neutral", "user": "No, the first one."}
+{"emotion": "neutral", "user": "Yes, that one."}
+{"emotion": "neutral", "user": "Maybe later."}
+{"emotion": "neutral", "user": "I'm not sure yet."}
+{"emotion": "neutral", "user": "I'm thinking about buying a bicycle."}
+{"emotion": "neutral", "user": "I'm thinking of painting the bedroom."}
+{"emotion": "neutral", "user": "My brother lives in Germany."}
+{"emotion": "neutral", "user": "My cousin works at a bank."}
+{"emotion": "neutral", "user": "I have a dentist appointment on Tuesday."}
+{"emotion": "neutral", "user": "I'm cooking pasta tonight."}
+{"emotion": "neutral", "user": "I'm on my way home."}
+{"emotion": "neutral", "user": "I need a new phone."}
+{"emotion": "neutral", "user": "We have two cars."}
+{"emotion": "neutral", "user": "I prefer tea."}
+{"emotion": "neutral", "user": "What do you think about solar panels?"}
+{"emotion": "neutral", "user": "Do you like music?"}
+{"emotion": "neutral", "user": "What's your name?"}
+{"emotion": "neutral", "user": "How do I ask my boss for a day off?"}
+{"emotion": "neutral", "user": "How do I cancel a subscription?"}
+{"emotion": "neutral", "user": "What should I wear to a wedding?"}
+{"emotion": "neutral", "user": "How many people live in Tokyo?"}
+{"emotion": "neutral", "user": "What happened in the French Revolution?"}
+{"emotion": "neutral", "user": "How do people get malaria?"}
+{"emotion": "neutral", "user": "What are the signs of a heart attack?"}
+{"emotion": "neutral", "user": "How do I report a stolen passport?"}
+{"emotion": "neutral", "user": "What do I do if my landlord wants to sell the flat?"}
+{"emotion": "neutral", "user": "How does the lottery tax work?"}
+{"emotion": "neutral", "user": "Where do rats live?"}
+{"emotion": "neutral", "user": "What do cockroaches eat?"}
+{"emotion": "neutral", "user": "Can dogs eat cheese?"}
+{"emotion": "neutral", "user": "How is cheese made?"}
+{"emotion": "neutral", "user": "Write a short email to my teacher."}
+{"emotion": "neutral", "user": "Add eggs to my shopping list."}
+{"emotion": "neutral", "user": "Play the next song."}
+{"emotion": "neutral", "user": "Stop the timer."}
+{"emotion": "neutral", "user": "Convert ten miles to kilometres."}
+{"emotion": "neutral", "user": "What's on the news?"}
+{"emotion": "neutral", "user": "Which one is cheaper?"}
+{"emotion": "neutral", "user": "And for two people?"}
+{"emotion": "neutral", "user": "What about tomorrow?"}
+{"emotion": "neutral", "user": "Let's talk about something else."}
+{"emotion": "neutral", "user": "Go on."}
+{"emotion": "neutral", "user": "That's all for now."}
+{"emotion": "neutral", "user": "I see."}
+{"emotion": "neutral", "user": "Tell me something about the moon."}
+{"emotion": "neutral", "user": "How far away is the sun?"}
+{"emotion": "neutral", "user": "What's the tallest building in the world?"}
+{"emotion": "neutral", "user": "Did it rain yesterday?"}
+{"emotion": "neutral", "user": "I'm at the office right now."}
+{"emotion": "neutral", "user": "The meeting is on Monday."}
+{"emotion": "neutral", "user": "My laptop has sixteen gigabytes of memory."}
+{"emotion": "neutral", "user": "I'm reading a book about trains."}
+{"emotion": "neutral", "user": "How do I tie a tie?"}
+{"emotion": "neutral", "user": "What's a good name for a cat?"}
+{"emotion": "neutral", "user": "Why do leaves change colour in autumn?"}
+{"emotion": "neutral", "user": "Why is seawater salty?"}
+{"emotion": "neutral", "user": "Why do we yawn?"}
+{"emotion": "neutral", "user": "How do planes stay in the air?"}
+{"emotion": "neutral", "user": "How does a microwave heat food?"}
+{"emotion": "neutral", "user": "What makes thunder so loud?"}
+{"emotion": "neutral", "user": "Why do onions make you cry?"}
+{"emotion": "neutral", "user": "Why do we have leap years?"}
+{"emotion": "neutral", "user": "How do bees make honey?"}
+{"emotion": "neutral", "user": "Why does bread rise?"}
+{"emotion": "neutral", "user": "What is the largest ocean?"}
+{"emotion": "neutral", "user": "How was the Grand Canyon formed?"}
+{"emotion": "neutral", "user": "How many soldiers fought at Waterloo?"}
+{"emotion": "neutral", "user": "When did the Titanic sink?"}
+{"emotion": "neutral", "user": "Hello there, how is it going?"}
+{"emotion": "neutral", "user": "Are you there?"}
+{"emotion": "happy", "user": "I ran my fastest mile ever this morning."}
+{"emotion": "happy", "user": "I finally learned how to swim."}
+{"emotion": "happy", "user": "I knitted my first sweater and it fits."}
+{"emotion": "happy", "user": "I got the part in the musical."}
+{"emotion": "happy", "user": "I built a bookshelf and it looks great."}
+{"emotion": "happy", "user": "My painting is hanging in a gallery."}
+{"emotion": "happy", "user": "I reached my savings goal this month."}
+{"emotion": "happy", "user": "I got a good grade on my history paper."}
+{"emotion": "happy", "user": "My daughter took her first steps."}
+{"emotion": "happy", "user": "I got my first paycheck today."}

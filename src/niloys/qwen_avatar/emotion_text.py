@@ -11,9 +11,10 @@ Why text (and not audio)
     synthesises the clause.
 
 What the label means
-    "The facial expression the avatar should show while Aiden speaks this reply": the TONE of
-    Aiden's latest reply in its conversation, not the topic and not the user's own feeling
-    (a factual answer about a funeral custom is neutral; comforting a grieving user is sad).
+    "The face that fits what the USER just told Aiden" (changed 2026-12-26; before: the tone of Aiden's
+    reply). Aiden answers politely, so his words often do not show it: "I'm sorry to hear that" follows a
+    death (sad), a stolen deposit (angry) and a rat in the soup (disgust) alike. A question, request or plain
+    information is neutral, also on an emotional topic (a factual question about a funeral custom).
 
 Everything here must stay identical between dataset generation, training and the service, so
 it lives in one module without torch / transformers imports.
@@ -30,19 +31,19 @@ ALIASES = {"joy": "happy", "happiness": "happy", "sadness": "sad", "anger": "ang
            "disgusted": "disgust", "neutrality": "neutral", "calm": "neutral"}
 
 DEFINITIONS = {
-    "neutral": "calm, matter-of-fact, informational or procedural: facts, answers, instructions, numbers, "
-               "polite routine replies and clarifications, also about emotional topics when the reply itself "
-               "only informs",
-    "happy": "warm, cheerful, pleased, enthusiastic, amused or celebrating: good news, congratulations, delight, "
-             "friendly excitement, playful humour",
-    "sad": "sympathetic, sorrowful, consoling or disappointed: condolences, comforting someone who is hurting, "
-           "bad news delivered gently, regret, gentle empathy for a loss or setback",
-    "angry": "indignant, outraged, stern or firmly disapproving - always at a situation, a wrongdoer or an "
-             "injustice, never insulting the user: scams, abuse, unfair treatment, reckless behaviour",
-    "surprise": "astonished, amazed or in disbelief: unexpected news or facts, 'really?', 'no way', wide-eyed "
-                "wonder; the reaction to something unexpected is the main tone",
-    "disgust": "revolted, grossed out or repelled: spoiled food, bad smells, filth, bodily grossness, sleazy or "
-               "repugnant behaviour; an 'ew / yuck' reaction is the main tone",
+    "neutral": "calm and attentive: the user asks a question, makes a request, greets, or mentions plain everyday "
+               "information; nothing emotional happened to them (also questions about emotional topics that only "
+               "ask for facts)",
+    "happy": "glad with the user: good news, success, celebration, thanks, love, fun or something they look "
+             "forward to",
+    "sad": "sorry with the user: death, illness, separation, loneliness, failure, loss or disappointment, where "
+           "nobody did them wrong on purpose",
+    "angry": "indignant on the user's behalf: someone treated them or others unfairly, cheated, stole, lied, "
+             "insulted, broke a promise, was cruel or reckless",
+    "surprise": "astonished: something very unlikely, unexpected or hard to believe happened, good or bad (winning "
+                "the lottery, a deer in the living room); more 'no way!' than plain joy or sorrow",
+    "disgust": "grossed out with the user: spoiled food, vermin, filth, bad smells, bodily grossness; the natural "
+               "reaction is 'ew / yuck'",
 }
 
 # ------------------------------------------------------------------ Aiden's clause segmentation
