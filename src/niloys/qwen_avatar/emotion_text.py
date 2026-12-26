@@ -11,10 +11,12 @@ Why text (and not audio)
     synthesises the clause.
 
 What the label means
-    "The face that fits what the USER just told Aiden" (changed 2026-12-26; before: the tone of Aiden's
-    reply). Aiden answers politely, so his words often do not show it: "I'm sorry to hear that" follows a
-    death (sad), a stolen deposit (angry) and a rat in the soup (disgust) alike. A question, request or plain
-    information is neutral, also on an emotional topic (a factual question about a funeral custom).
+    The emotion AIDEN intends with the reply, never a copy of the user's mood (since 2026-12-26):
+      1. Aiden's words are clearly emotional ("It's heartbreaking", "You can do this!") -> that emotion;
+      2. the reply is polite but vague ("I'm sorry to hear that") -> the user's message tells what Aiden reacts to:
+         a death = sad, a stolen deposit = angry on the user's behalf, a rat in the soup = disgust;
+      3. the user is angry at or rude to Aiden and Aiden stays calm -> neutral, never angry back;
+      4. only calm, practical help or facts -> neutral, also on an upsetting topic.
 
 Everything here must stay identical between dataset generation, training and the service, so
 it lives in one module without torch / transformers imports.
@@ -31,19 +33,18 @@ ALIASES = {"joy": "happy", "happiness": "happy", "sadness": "sad", "anger": "ang
            "disgusted": "disgust", "neutrality": "neutral", "calm": "neutral"}
 
 DEFINITIONS = {
-    "neutral": "calm and attentive: the user asks a question, makes a request, greets, or mentions plain everyday "
-               "information; nothing emotional happened to them (also questions about emotional topics that only "
-               "ask for facts)",
-    "happy": "glad with the user: good news, success, celebration, thanks, love, fun or something they look "
-             "forward to",
-    "sad": "sorry with the user: death, illness, separation, loneliness, failure, loss or disappointment, where "
-           "nobody did them wrong on purpose",
-    "angry": "indignant on the user's behalf: someone treated them or others unfairly, cheated, stole, lied, "
-             "insulted, broke a promise, was cruel or reckless",
-    "surprise": "astonished: something very unlikely, unexpected or hard to believe happened, good or bad (winning "
-                "the lottery, a deer in the living room); more 'no way!' than plain joy or sorrow",
-    "disgust": "grossed out with the user: spoiled food, vermin, filth, bad smells, bodily grossness; the natural "
-               "reaction is 'ew / yuck'",
+    "neutral": "calm and attentive: Aiden gives facts, practical help or a plain answer without any word of feeling, also on "
+               "an upsetting topic; or Aiden stays calm or briefly apologises when the user is rude to Aiden",
+    "happy": "glad: Aiden is cheerful, amused, thankful or encouraging, or politely welcomes the user's good news, success, "
+             "celebration or love",
+    "sad": "sorrowful or sympathetic: Aiden is sad about something, or politely sympathises with a death, illness, "
+           "separation, loneliness, failure or loss where nobody did wrong on purpose",
+    "angry": "indignant about a third party, never about the user: Aiden is outraged, or politely sympathises when "
+             "someone cheated, robbed, insulted or mistreated the user or others",
+    "surprise": "astonished: Aiden can hardly believe something, or politely reacts to very unlikely news from the user "
+                "(winning the lottery, a deer in the living room)",
+    "disgust": "grossed out: Aiden finds something revolting, or politely sympathises about spoiled food, vermin, filth, "
+               "bad smells or bodily grossness",
 }
 
 # ------------------------------------------------------------------ Aiden's clause segmentation

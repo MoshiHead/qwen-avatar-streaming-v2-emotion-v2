@@ -2,7 +2,7 @@
 
 Each example is one short conversation in Aiden's spoken style - optional earlier turns, the
 user's latest message (written like a speech-recognition transcript) and Aiden's reply - with
-the label = the face that fits what the user just told Aiden (emotion_text.DEFINITIONS).
+the label = the emotion Aiden intends with the reply (emotion_text: four rules, DEFINITIONS).
 
 Quality controls
   * planned diversity: 48 domains (+6 domains held out for an unseen-topic test), 16 personas,
@@ -11,7 +11,9 @@ Quality controls
     believe' as outrage vs astonishment), topic vs tone mismatches (a factual answer about a sad
     topic is neutral), context-dependent short replies, emotion shifts across turns;
   * polite replies on purpose (mode 'polite'): Aiden only says "I'm sorry to hear that", so the user's message decides;
-  * BLIND second opinion: the same LLM, without the target and WITHOUT Aiden's latest reply, picks the expression from the
+  * calm replies (mode 'calm': rude user or upsetting topic, Aiden only helps = neutral) and Aiden's own emotion about a
+    plain message (mode 'own'), so the user's mood is never simply copied;
+  * BLIND second opinion: the same LLM, without the target, picks the expression from the
     conversation as a multiple-choice next-token distribution, under two option orders (removes
     letter bias). An example is kept only if both orders pick the target with enough probability
     (emo_pred_build.py); the averaged distribution becomes the soft label for training.
@@ -119,9 +121,16 @@ OPENING_STYLES = [
     "Start with a short reaction of two to four words, then continue.",
 ]
 INTENSITIES = [("mild", 0.30), ("moderate", 0.45), ("strong", 0.25)]
+CALM = ["The user is angry at Aiden or rude to Aiden (a mistake, slowness, an insult). Aiden stays calm, may briefly say sorry, and "
+        "helps or asks what is needed.",
+        "Someone did the user wrong and the user is upset. Aiden gives only calm, practical steps: no sympathy, no reaction word.",
+        "Something sad or gross happened to the user. Aiden gives only calm, practical help or a plain question: no sympathy, no "
+        "reaction word."]
+OWN_HAPPY = ["The user's message is plain (a question or a request) and shows no emotion.",
+             "The user is down, nervous or disappointed; Aiden does not pity them but cheers them up with bright encouragement."]
 MODES = {   # target -> [(mode, weight)]
-    "neutral": [("request", 0.45), ("standard", 0.15), ("mismatch", 0.20), ("confusable", 0.12), ("context", 0.08)],
-    "default": [("polite", 0.45), ("standard", 0.25), ("confusable", 0.12), ("context", 0.10), ("mismatch", 0.08)],
+    "neutral": [("calm", 0.35), ("request", 0.30), ("standard", 0.10), ("mismatch", 0.12), ("confusable", 0.08), ("context", 0.05)],
+    "default": [("polite", 0.35), ("own", 0.22), ("standard", 0.20), ("confusable", 0.10), ("context", 0.07), ("mismatch", 0.06)],
 }
 
 SYSTEM_GEN = (
@@ -136,11 +145,15 @@ SYSTEM_GEN = (
     "punctuation). Vary names, places, numbers and details; avoid clichés. Return ONLY one JSON object.")
 
 SYSTEM_JUDGE = (
-    "You decide which facial expression the animated avatar 'Aiden' must show while answering the user's LATEST "
-    "message. Choose the reaction a warm, attentive friend would have to what the user just told. A question or "
-    "request is neutral, also about a sad or gross topic, when the user only wants information. Someone wronged the "
-    "user or others: angry, not sad. A loss or setback that is nobody's fault: sad. Something physically gross: "
-    "disgust. Something very unlikely or hard to believe: surprise, also when it is good news. Other good news: happy.")
+    "You decide which facial expression the animated avatar 'Aiden' must show while speaking the LATEST reply: the emotion "
+    "Aiden intends, not a copy of the user's mood. Apply the first rule that fits. 1) Aiden's own words are clearly "
+    "emotional (delighted, encouraging, heartbroken, outraged, astonished, grossed out): choose that emotion, whatever the "
+    "user feels. 2) The user is angry at or rude to Aiden, and Aiden stays calm or apologises: neutral. 3) Aiden's reply has "
+    "a polite but vague reaction ('I'm sorry to hear that', 'That sounds frustrating', 'Congratulations', 'That's "
+    "interesting'), also when a tip follows: the user's message shows what Aiden reacts to - someone wronged the user or "
+    "others: angry; a loss or setback that is nobody's fault: sad; something physically gross: disgust; something very "
+    "unlikely: surprise; other good news: happy. 4) Aiden only gives facts, practical steps or a plain question, without "
+    "any reaction: neutral, also when the topic is upsetting.")
 
 JUDGE_ORDERS = ([0, 1, 2, 3, 4, 5], [3, 5, 0, 4, 2, 1])   # option order per pass (each label moves)
 LETTERS = "ABCDEF"
@@ -182,6 +195,10 @@ def job_spec(job_id: str, emotion: str, unseen: bool) -> dict:
         spec["other"], spec["cue"] = rnd.choice(CONFUSABLE[emotion])
     if mode == "request":
         spec["request"] = rnd.choice(NEUTRAL_REQUESTS)
+    if mode == "calm":
+        spec["calm"] = rnd.choice(CALM)
+    if mode == "own":
+        spec["own"] = rnd.choice(OWN_HAPPY)
     if mode == "mismatch" and emotion == "neutral":
         spec["loaded"] = rnd.choice(LOADED_TOPICS)
     return spec
@@ -202,7 +219,7 @@ def plan_jobs(round_idx: int, needs: dict, unseen_needs: dict | None = None) -> 
 def gen_messages(s: dict) -> list[dict]:
     e = s["emotion"]
     lines = [f"Write one example.\n",
-             f"Target emotion (the face that fits what the user just told Aiden): {e.upper()} - {DEFINITIONS[e]}.",
+             f"Target emotion (the emotion Aiden intends with the reply): {e.upper()} - {DEFINITIONS[e]}.",
              f"Intensity: {s['intensity']}.", f"Domain: {s['domain']}."]
     m = s["mode"]
     if m == "request":
@@ -216,11 +233,16 @@ def gen_messages(s: dict) -> list[dict]:
                      "(an unexpected fact, an unfair practice, a gross detail, a happy coincidence ...).")
     elif m == "polite":
         lines.append("Aiden's reply is plain and polite and does NOT show the emotion: a stock phrase (like 'I'm sorry to hear "
-                     "that', 'That must be difficult', 'Congratulations', 'That's interesting'), a practical tip or a simple "
-                     f"follow-up question. Only the user's message makes clear that {e.upper()} is the fitting face.")
+                     "that', 'That must be difficult', 'Congratulations', 'That's interesting'), optionally followed by a tip or a "
+                     f"question. Only the user's message makes clear that {e.upper()} is the fitting face.")
+    elif m == "calm":
+        lines.append(s["calm"])
+    elif m == "own":
+        lines.append((s["own"] if e == "happy" else "The user's message is plain (a question or a request) and shows no emotion.")
+                     + f" Aiden's own words carry the emotion and clearly sound {e.upper()}.")
     elif m == "confusable":
         lines.append(f"Make it a HARD example: Aiden's reply contains {s['cue']} - wording that could suggest "
-                     f"{s['other'].upper()} - yet what the user told clearly calls for {e.upper()}.")
+                     f"{s['other'].upper()} - yet the whole reply is clearly {e.upper()}.")
     elif m == "context":
         lines.append("Aiden's reply is short (at most 12 words) and its emotion is clear only together with the "
                      "user's message: the reply alone could be read in more than one way.")
@@ -244,9 +266,8 @@ def gen_messages(s: dict) -> list[dict]:
     rule += (" Naming the feeling directly is allowed." if s["explicit_ok"] else
              " Express the emotion through natural wording; do not name the emotion itself.")
     lines.append(rule)
-    lines.append(f"The label is about the USER's latest message: someone who reads only that message (and the earlier turns), "
-                 f"without Aiden's reply, must clearly choose {e.upper()} as the fitting reaction. The user does not name the "
-                 "reaction.")
+    lines.append(f"Someone who reads the conversation must clearly see that Aiden's reply is meant {e.upper()}: from Aiden's words, or, when "
+                 "they are only polite, from what they react to. Aiden never simply copies the user's mood.")
     lines.append('\nJSON format: {"situation": "<one sentence>", "history": [{"user": "...", "assistant": "..."}], '
                  '"user": "...", "response": "..."}')
     return [{"role": "system", "content": SYSTEM_GEN}, {"role": "user", "content": "\n".join(lines)}]
@@ -265,8 +286,8 @@ def conversation_text(item: dict, reply: bool = True) -> str:
 
 def judge_messages(item: dict, order) -> list[dict]:
     opts = "\n".join(f"{LETTERS[k]}) {LABELS[i]} - {DEFINITIONS[LABELS[i]]}" for k, i in enumerate(order))
-    user = (f"Conversation:\n{conversation_text(item, reply=False)}\n\nOptions:\n{opts}\n\n"
-            "Which expression must Aiden show while answering the LATEST message? Answer with one letter only.")
+    user = (f"Conversation:\n{conversation_text(item)}\n\nOptions:\n{opts}\n\n"
+            "Which expression must Aiden show while speaking the LATEST reply? Answer with one letter only.")
     return [{"role": "system", "content": SYSTEM_JUDGE}, {"role": "user", "content": user}]
 
 
@@ -621,13 +642,17 @@ def cmd_smoke(a):
         Path(a.out).parent.mkdir(parents=True, exist_ok=True)
         _atomic_lines(Path(a.out), recs)
     # the judge decides every label: test it on hand-written messages with known answers before hours of generation
-    hand = read_jsonl(Path(__file__).with_name("emotion_challenge_live.jsonl"))
+    hand = [r for f in ("emotion_challenge_live.jsonl", "emotion_challenge_rules.jsonl") for r in read_jsonl(Path(__file__).with_name(f))]
     items = [{"history": [], "user": r["user"], "response": r["response"]} for r in hand]
     hit = {e: [0, 0] for e in LABELS}
     for r, j in zip(hand, judge_items(backend, items)):
         top = LABELS[max(range(len(LABELS)), key=lambda i: j["probs"][i])] if j else "-"
         hit[r["emotion"]][0] += top == r["emotion"]
         hit[r["emotion"]][1] += 1
+        if r["id"].startswith("rules_"):
+            g = hit.setdefault("rule_" + r["note"], [0, 0])
+            g[0] += top == r["emotion"]
+            g[1] += 1
         if top != r["emotion"]:
             print(f"   judge: {r['emotion']} -> {top} | {r['user']}")
     stats["judge_check"] = {e: round(a_ / max(1, b_), 3) for e, (a_, b_) in hit.items()}

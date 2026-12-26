@@ -47,6 +47,7 @@ from qwen_avatar.emotion_text import (LABEL_INDEX, LABELS, NUM_LABELS, asr_style
 
 HERE = Path(__file__).resolve().parent
 CHALLENGE = HERE / "emotion_challenge.jsonl"
+CHALLENGE_RULES = HERE / "emotion_challenge_rules.jsonl"        # Aiden's own tone, rude user, practical help
 CHALLENGE_LIVE = HERE / "emotion_challenge_live.jsonl"          # polite replies: the user's message decides
 
 
@@ -393,6 +394,7 @@ def main():
         sets["challenge"] = normalise_rows(read_jsonl(a.challenge))
     if a.challenge == str(CHALLENGE) and CHALLENGE_LIVE.exists():
         sets["challenge_live"] = normalise_rows(read_jsonl(CHALLENGE_LIVE))
+        sets["challenge_rules"] = normalise_rows(read_jsonl(CHALLENGE_RULES))
     if a.limit_eval:
         sets = {k: v[:a.limit_eval] for k, v in sets.items()}
     if not train or not sets.get("val"):

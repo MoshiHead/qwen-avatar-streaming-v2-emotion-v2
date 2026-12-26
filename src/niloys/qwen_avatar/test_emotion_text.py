@@ -367,10 +367,13 @@ class ChallengeSetTests(unittest.TestCase):
     def test_live_challenge_and_seed_data(self):
         read = lambda n: [json.loads(x) for x in (HERE / n).read_text(encoding="utf-8").splitlines() if x.strip()]     # noqa: E731
         live, seed = read("emotion_challenge_live.jsonl"), read("emotion_seed.jsonl")
-        self.assertEqual({sum(r["emotion"] == e for r in live) for e in ET.LABELS}, {20})
+        self.assertGreaterEqual(min(sum(r["emotion"] == e for r in live) for e in ET.LABELS), 15)
+        rules = read("emotion_challenge_rules.jsonl")
+        self.assertEqual({r["note"] for r in rules}, {"rude", "practical", "encourage", "expressive"})
+        self.assertTrue(all(r["emotion"] == "neutral" for r in rules if r["note"] in ("rude", "practical")))
         self.assertGreaterEqual(min(sum(r["emotion"] == e for r in seed) for e in ET.LABELS), 40)
         key = lambda r: "".join(c for c in r["user"].lower() if c.isalnum())                                          # noqa: E731
-        tests = {key(r) for r in live + read("emotion_challenge.jsonl")}
+        tests = {key(r) for r in live + rules + read("emotion_challenge.jsonl")}
         self.assertEqual(tests & {key(r) for r in seed}, set())       # the tests are never trained on
         self.assertEqual(len({key(r) for r in seed}), len(seed))
 
@@ -382,7 +385,11 @@ class ChallengeSetTests(unittest.TestCase):
             rows = [json.loads(x) for x in (Path(d) / "train.jsonl").read_text(encoding="utf-8").splitlines()]
             val = [json.loads(x) for x in (Path(d) / "val.jsonl").read_text(encoding="utf-8").splitlines()]
         self.assertEqual(n["train"], len(rows))
-        self.assertEqual({r["user"] for r in rows} & {r["user"] for r in val}, set())
+        self.assertEqual({(r["user"], r["response"]) for r in rows} & {(r["user"], r["response"]) for r in val}, set())
+        check = [json.loads(x) for f in (ST.CHECK_FILE, ST.RULES_FILE) for x in f.read_text(encoding="utf-8").splitlines()]
+        self.assertEqual({r["user"] for r in rows + val} & {r["user"] for r in check}, set())
+        both = {r["user"] for r in rows if r["emotion"] == "angry"} & {r["user"] for r in rows if r["emotion"] == "neutral"}
+        self.assertGreater(len(both), 30)                             # same message, vague reply = angry, practical reply = neutral
         by = {}
         for r in rows:
             by.setdefault(r["response"], set()).add(r["emotion"])

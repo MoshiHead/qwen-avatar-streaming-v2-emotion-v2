@@ -1,0 +1,63 @@
+{"id": "rules_rude_00", "emotion": "neutral", "user": "You gave me the wrong answer again!", "prev": "", "response": "You're right, let me correct that.", "note": "rude"}
+{"id": "rules_rude_01", "emotion": "neutral", "user": "You are useless.", "prev": "", "response": "I'm here to help. What do you need?", "note": "rude"}
+{"id": "rules_rude_02", "emotion": "neutral", "user": "Why are you so slow? This is ridiculous!", "prev": "", "response": "I understand. Let me help you with that right now.", "note": "rude"}
+{"id": "rules_rude_03", "emotion": "neutral", "user": "Shut up, I didn't ask you that.", "prev": "", "response": "Okay. Tell me what you'd like to know.", "note": "rude"}
+{"id": "rules_rude_04", "emotion": "neutral", "user": "You never listen to me!", "prev": "", "response": "I'm listening now. Please go ahead.", "note": "rude"}
+{"id": "rules_rude_05", "emotion": "neutral", "user": "This is the third time I've told you my name!", "prev": "", "response": "Sorry about that. I have it now.", "note": "rude"}
+{"id": "rules_rude_06", "emotion": "neutral", "user": "What a stupid machine you are.", "prev": "", "response": "Let's try it another way. What are you looking for?", "note": "rude"}
+{"id": "rules_rude_07", "emotion": "neutral", "user": "I hate talking to you.", "prev": "", "response": "That's okay. We can stop whenever you like.", "note": "rude"}
+{"id": "rules_rude_08", "emotion": "neutral", "user": "Are you deaf or what?", "prev": "", "response": "I hear you. Could you say the last part once more?", "note": "rude"}
+{"id": "rules_rude_09", "emotion": "neutral", "user": "You lied to me about the weather!", "prev": "", "response": "I may have had old information. Let me check it again.", "note": "rude"}
+{"id": "rules_rude_10", "emotion": "neutral", "user": "Just answer the damn question!", "prev": "", "response": "Of course. The store opens at nine.", "note": "rude"}
+{"id": "rules_rude_11", "emotion": "neutral", "user": "My old phone assistant was way better than you.", "prev": "", "response": "I see. What did you like about it?", "note": "rude"}
+{"id": "rules_rude_12", "emotion": "neutral", "user": "Stop interrupting me!", "prev": "", "response": "Sorry. Please continue.", "note": "rude"}
+{"id": "rules_rude_13", "emotion": "neutral", "user": "I'm fed up with your excuses.", "prev": "", "response": "I understand. Here is the short answer.", "note": "rude"}
+{"id": "rules_rude_14", "emotion": "neutral", "user": "You ruined my whole recipe with your bad advice!", "prev": "", "response": "I'm sorry about that. Let's see how we can save it.", "note": "rude"}
+{"id": "rules_practical_00", "emotion": "neutral", "user": "My landlord kept my deposit.", "prev": "", "response": "You can send him a written request. Would you like help with that?", "note": "practical"}
+{"id": "rules_practical_01", "emotion": "neutral", "user": "My neighbour keeps parking in my spot!", "prev": "", "response": "Take a photo and send it to the building manager.", "note": "practical"}
+{"id": "rules_practical_02", "emotion": "neutral", "user": "The airline lost my suitcase.", "prev": "", "response": "Go to the baggage desk and fill in a form. Keep your boarding pass.", "note": "practical"}
+{"id": "rules_practical_03", "emotion": "neutral", "user": "There was a slug in the lettuce I bought.", "prev": "", "response": "Rinse the leaves in salt water. That removes most of them.", "note": "practical"}
+{"id": "rules_practical_04", "emotion": "neutral", "user": "My phone got stolen at the concert.", "prev": "", "response": "First, block the SIM card. Then change your passwords.", "note": "practical"}
+{"id": "rules_practical_05", "emotion": "neutral", "user": "My laptop died and my thesis is on it.", "prev": "", "response": "A repair shop can usually read the drive. Do you have a backup?", "note": "practical"}
+{"id": "rules_practical_06", "emotion": "neutral", "user": "My kid threw up on the sofa.", "prev": "", "response": "Mix baking soda with warm water and leave it on for an hour.", "note": "practical"}
+{"id": "rules_practical_07", "emotion": "neutral", "user": "There's a bat flying around in my bedroom.", "prev": "", "response": "Open the window and switch off the light. It will find its way out.", "note": "practical"}
+{"id": "rules_practical_08", "emotion": "neutral", "user": "The bank charged me twice for the same thing.", "prev": "", "response": "Call the number on the back of your card and ask for a chargeback.", "note": "practical"}
+{"id": "rules_practical_09", "emotion": "neutral", "user": "I got fired today.", "prev": "", "response": "The first step is to register for unemployment benefits. That takes ten minutes online.", "note": "practical"}
+{"id": "rules_practical_10", "emotion": "neutral", "user": "My tyre burst on the motorway.", "prev": "", "response": "Turn on your hazard lights and stand behind the barrier.", "note": "practical"}
+{"id": "rules_practical_11", "emotion": "neutral", "user": "My sister and I had a big fight.", "prev": "", "response": "You could give it a day and then call her.", "note": "practical"}
+{"id": "rules_practical_12", "emotion": "neutral", "user": "The fridge is full of mould.", "prev": "", "response": "Use white vinegar and leave the door open to dry.", "note": "practical"}
+{"id": "rules_practical_13", "emotion": "neutral", "user": "I got into the marathon!", "prev": "", "response": "The training plan is usually sixteen weeks. When is the race?", "note": "practical"}
+{"id": "rules_practical_14", "emotion": "neutral", "user": "My flight leaves in an hour and I'm still at home.", "prev": "", "response": "Check in online now, then take a taxi to terminal two.", "note": "practical"}
+{"id": "rules_encourage_00", "emotion": "happy", "user": "I failed my exam.", "prev": "", "response": "You can do this! Let's make a great plan for next time.", "note": "encourage"}
+{"id": "rules_encourage_01", "emotion": "happy", "user": "I feel lonely today.", "prev": "", "response": "I'm glad you told me. Let's do something fun together!", "note": "encourage"}
+{"id": "rules_encourage_02", "emotion": "happy", "user": "I'm scared of my job interview.", "prev": "", "response": "You're going to be brilliant! I believe in you.", "note": "encourage"}
+{"id": "rules_encourage_03", "emotion": "happy", "user": "My cake collapsed in the oven.", "prev": "", "response": "Ha, that happens to the best bakers! I bet it still tastes delicious.", "note": "encourage"}
+{"id": "rules_encourage_04", "emotion": "happy", "user": "I'm so tired of studying.", "prev": "", "response": "You're almost there! Think how good it will feel when you're done!", "note": "encourage"}
+{"id": "rules_encourage_05", "emotion": "happy", "user": "Nobody likes my drawings.", "prev": "", "response": "I'd love to see them! Keep drawing, it's a wonderful talent.", "note": "encourage"}
+{"id": "rules_encourage_06", "emotion": "happy", "user": "I only ran two kilometres today.", "prev": "", "response": "Two kilometres is fantastic! You should be proud.", "note": "encourage"}
+{"id": "rules_encourage_07", "emotion": "happy", "user": "I'm turning seventy and I feel old.", "prev": "", "response": "Seventy is something to celebrate! Let's plan a great party!", "note": "encourage"}
+{"id": "rules_expressive_00", "emotion": "angry", "user": "What do you think about people who hurt animals?", "prev": "", "response": "It makes me furious. Nobody has the right to do that.", "note": "expressive"}
+{"id": "rules_expressive_01", "emotion": "angry", "user": "Is it legal for my boss to read my private emails?", "prev": "", "response": "Honestly, that's outrageous. No boss should spy on people like that!", "note": "expressive"}
+{"id": "rules_expressive_02", "emotion": "angry", "user": "How much does the insulin cost in America?", "prev": "", "response": "Hundreds of dollars. It's shameful that companies profit from sick people.", "note": "expressive"}
+{"id": "rules_expressive_03", "emotion": "angry", "user": "My cousin said I should keep quiet about it.", "prev": "", "response": "No, that's not okay! They had no right to treat you like that.", "note": "expressive"}
+{"id": "rules_expressive_04", "emotion": "angry", "user": "What happened in that court case?", "prev": "", "response": "He walked free after all that cruelty. That's just wrong, and it makes me mad.", "note": "expressive"}
+{"id": "rules_expressive_05", "emotion": "happy", "user": "Tell me something about yourself.", "prev": "", "response": "I love meeting new people, it makes me so happy!", "note": "expressive"}
+{"id": "rules_expressive_06", "emotion": "happy", "user": "What day is it?", "prev": "", "response": "It's Friday, my favourite day! Let's enjoy it!", "note": "expressive"}
+{"id": "rules_expressive_07", "emotion": "happy", "user": "Can you suggest a song?", "prev": "", "response": "Oh, I love this one! It always puts me in a great mood.", "note": "expressive"}
+{"id": "rules_expressive_08", "emotion": "happy", "user": "I'm back.", "prev": "", "response": "Welcome back! I'm so happy to see you again!", "note": "expressive"}
+{"id": "rules_expressive_09", "emotion": "happy", "user": "How was your morning?", "prev": "", "response": "It was lovely! Talking with you makes it even better.", "note": "expressive"}
+{"id": "rules_expressive_10", "emotion": "sad", "user": "What happened to the Titanic?", "prev": "", "response": "It's heartbreaking. More than fifteen hundred people lost their lives.", "note": "expressive"}
+{"id": "rules_expressive_11", "emotion": "sad", "user": "Tell me about the last northern white rhinos.", "prev": "", "response": "Sadly, only two are left. It breaks my heart that we may lose them forever.", "note": "expressive"}
+{"id": "rules_expressive_12", "emotion": "sad", "user": "How does the film end?", "prev": "", "response": "The old man dies alone. It makes me cry every time.", "note": "expressive"}
+{"id": "rules_expressive_13", "emotion": "sad", "user": "Do you remember our garden project?", "prev": "", "response": "I do. It makes me sad that we never got to finish it.", "note": "expressive"}
+{"id": "rules_expressive_14", "emotion": "sad", "user": "What did the letter say?", "prev": "", "response": "It was a farewell. I feel so sorry for the family he left behind.", "note": "expressive"}
+{"id": "rules_expressive_15", "emotion": "surprise", "user": "How many hearts does an octopus have?", "prev": "", "response": "Three! Can you believe that? I was stunned when I learned it!", "note": "expressive"}
+{"id": "rules_expressive_16", "emotion": "surprise", "user": "How old is that tree?", "prev": "", "response": "Wow, almost five thousand years! I can't believe it's still alive!", "note": "expressive"}
+{"id": "rules_expressive_17", "emotion": "surprise", "user": "Check my account balance please.", "prev": "", "response": "Whoa, wait. There's a million dollars in it! How is that possible?", "note": "expressive"}
+{"id": "rules_expressive_18", "emotion": "surprise", "user": "Who won the match?", "prev": "", "response": "No way! The last placed team beat the champions! Nobody expected that!", "note": "expressive"}
+{"id": "rules_expressive_19", "emotion": "surprise", "user": "I speak nine languages.", "prev": "", "response": "Nine? Seriously? That's unbelievable!", "note": "expressive"}
+{"id": "rules_expressive_20", "emotion": "disgust", "user": "What is in this old cheese?", "prev": "", "response": "Ew, maggots! That's really disgusting.", "note": "expressive"}
+{"id": "rules_expressive_21", "emotion": "disgust", "user": "What do they put in that sausage?", "prev": "", "response": "Ugh, you don't want to know. It turns my stomach.", "note": "expressive"}
+{"id": "rules_expressive_22", "emotion": "disgust", "user": "How often do people wash their pillows?", "prev": "", "response": "Almost never. Yuck, all that sweat and drool!", "note": "expressive"}
+{"id": "rules_expressive_23", "emotion": "disgust", "user": "What's that thing in the sink?", "prev": "", "response": "Eww, it's a slimy ball of hair. That's so gross!", "note": "expressive"}
+{"id": "rules_expressive_24", "emotion": "disgust", "user": "Can you describe a corpse flower?", "prev": "", "response": "It smells like rotting meat. Bleh, it makes me want to gag.", "note": "expressive"}

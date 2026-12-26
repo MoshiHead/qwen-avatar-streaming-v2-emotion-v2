@@ -42,7 +42,7 @@ class FakeBackend:
                 hist = [{"user": "Earlier question about " + rnd.choice(WORDS) + ".",
                          "assistant": "Earlier answer about " + rnd.choice(WORDS) + "."}]
             item = {"situation": "test", "history": hist, "user": f"Something {emo} happened with the {rnd.choice(WORDS)} and the {rnd.choice(WORDS)} {s % 9973}.",
-                    "response": "I'm sorry to hear that." if s % 2 else f"This is a {emo} reply, {words}. It ends here with {rnd.choice(WORDS)}."}
+                    "response": "I'm sorry to hear that." if "stock phrase" in p or "gives only calm" in p else f"This is a {emo} reply, {words}. It ends here with {rnd.choice(WORDS)}."}
             out.append("<think>\n\n</think>\n```json\n" + json.dumps(item) + "\n```")
         return out
 
@@ -50,8 +50,8 @@ class FakeBackend:
         res = []
         for p in prompts:
             letters = dict(re.findall(r"^([A-F])\) (\w+) - ", p, flags=re.M))
-            assert "sorry to hear" not in p and "LATEST reply" not in p      # the judge never sees Aiden's latest reply
-            emo = re.search(r"LATEST message\): (?:Something )?(\w+)", p).group(1)
+            assert "Aiden (LATEST reply): " in p                              # the judge sees both sides
+            emo = re.findall(r"^User: (?:Something )?(\w+)", p, flags=re.M)[-1]
             h = sum(map(ord, p)) % 77
             want = emo if h % 7 else ("happy" if emo != "happy" else "sad")
             conf = 0.5 if h % 11 == 0 else 0.9
@@ -154,7 +154,7 @@ class PipelineTests(unittest.TestCase):
         self.assertTrue(any(f[e].get("drop_judge_disagrees", 0) for e in LABELS), f)
         meta = json.loads((ds / "meta.json").read_text())
         self.assertEqual(meta["labels"], list(LABELS))
-        self.assertEqual(meta["label_rule"], "user_message")
+        self.assertEqual(meta["label_rule"], "aiden_intent")
         stock = {r["emotion"] for s in rows for r in rows[s] if r["mode"] == "polite" and r["response"] == "I'm sorry to hear that."}
         self.assertGreaterEqual(len(stock), 4)                     # the same polite reply survives for several emotions
         deficits = json.loads((self.dir / "deficits.json").read_text())
