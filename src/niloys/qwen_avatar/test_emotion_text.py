@@ -113,7 +113,9 @@ class ClauseTests(unittest.TestCase):
         a, b = ET.model_inputs("word " * 300, "u " * 400)
         self.assertLessEqual(len(a), ET.MAX_RESPONSE_CHARS + 1)
         self.assertLessEqual(len(b), len("User: ") + ET.MAX_USER_CHARS + 1)
-        self.assertTrue(a.endswith("…") and b.startswith("User: …"))
+        self.assertTrue(a.startswith("…") and b.startswith("User: …"))
+        a, _ = ET.model_inputs("It is on the second shelf. " * 30 + "I am so sorry about your cat.")
+        self.assertTrue(a.endswith("I am so sorry about your cat."))                              # the newest sentence is never cut off
 
 
 def P(**kw):
@@ -396,7 +398,7 @@ class ChallengeSetTests(unittest.TestCase):
         key = lambda r: "".join(c for c in r["user"].lower() if c.isalnum())                                          # noqa: E731
         talks = read("emotion_conversations.jsonl")
         tests = {key(r) for r in live + rules + talks + read("emotion_challenge.jsonl")}
-        self.assertEqual({r["turn"] for r in talks if r["set"] == "live"}, set(range(1, 11)))
+        self.assertEqual({r["conv"] for r in talks if r["set"] == "live"}, {"live_2026-12-26", "live_2026-12-26b"})
         self.assertGreaterEqual(len({r["conv"] for r in talks}), 13)
         self.assertTrue(all(c["text"] and c["ok"] and set(c["ok"]) <= set(ET.LABELS) for r in talks for c in r["clauses"]))
         self.assertEqual(tests & {key(r) for r in seed}, set())       # the tests are never trained on
@@ -415,6 +417,13 @@ class ChallengeSetTests(unittest.TestCase):
         self.assertEqual({r["user"] for r in rows + val} & {r["user"] for r in check}, set())
         both = {r["user"] for r in rows if r["emotion"] == "angry"} & {r["user"] for r in rows if r["emotion"] == "neutral"}
         self.assertGreater(len(both), 30)                             # same message, vague reply = angry, practical reply = neutral
+        from qwen_avatar.train_emotion_predictor import normalise_rows
+        turns = [r for r in rows if r["id"].startswith("seed_turn")]
+        self.assertGreater(len(turns), 400)
+        self.assertTrue(all(len(r["prefixes"]) == 1 for r in normalise_rows(turns)))      # a calm start never gets the later label
+        talks = [json.loads(x) for x in ST.TALKS_FILE.read_text(encoding="utf-8").splitlines()]
+        said = {c["text"] for r in talks for c in r["clauses"] if len(c["text"].split()) > 6 and "neutral" not in c["ok"]}      # emotional ones
+        self.assertEqual([r["response"] for r in rows + val if any(t in r["response"] for t in said)], [])
         by = {}
         for r in rows:
             by.setdefault(r["response"], set()).add(r["emotion"])

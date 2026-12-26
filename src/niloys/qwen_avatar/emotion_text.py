@@ -17,6 +17,8 @@ What the label means
          a death = sad, a stolen deposit = angry on the user's behalf, a rat in the soup = disgust;
       3. the user is angry at or rude to Aiden and Aiden stays calm -> neutral, never angry back;
       4. only calm, practical help or facts -> neutral, also on an upsetting topic.
+    A reply may change its mood halfway: the newest sentence with a feeling decides ("I am not mad at all. I am so sorry about
+    your cat." = neutral, then sad); a tip or a question after sympathy does not end the sympathy.
 
 Everything here must stay identical between dataset generation, training and the service, so
 it lives in one module without torch / transformers imports.
@@ -171,11 +173,6 @@ def _clip_tail(s: str, n: int) -> str:
     return s if len(s) <= n else '…' + s[-n:].split(' ', 1)[-1]
 
 
-def _clip_head(s: str, n: int) -> str:
-    s = re.sub(r'\s+', ' ', str(s or '')).strip()
-    return s if len(s) <= n else s[:n].rsplit(' ', 1)[0] + '…'
-
-
 MAX_RESPONSE_CHARS, MAX_USER_CHARS = 420, 300
 
 
@@ -185,7 +182,7 @@ def model_inputs(response: str, user: str = '', prev: str = '') -> tuple[str, st
     `prev` (Aiden's previous reply) is accepted but NOT used (since 2026-12-26). Live, a cheerful earlier reply turned the
     consoling of a dead cat into a happy face, and that sadness then coloured the next replies. Without it an old mood cannot
     leak into a new reply, by construction."""
-    a = _clip_head(response, MAX_RESPONSE_CHARS) or '…'
+    a = _clip_tail(response, MAX_RESPONSE_CHARS) or '…'            # long reply: keep the NEWEST words, they decide the face
     return a, ('User: ' + _clip_tail(user, MAX_USER_CHARS) if user and str(user).strip() else 'User: …')
 
 

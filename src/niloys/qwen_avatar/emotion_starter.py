@@ -9,11 +9,12 @@ The face shows AIDEN's intended emotion (rules in emotion_text.py):
   3 the user is rude to Aiden, Aiden stays calm -> neutral;        4 calm, purely practical help -> neutral.
 emotion_seed.jsonl holds hand-written user messages for rule 2, emotion_seed_replies.json the replies and messages for 1, 3 and 4.
 The same user message appears with a vague reply (emotion) and with a practical one (neutral), so both texts have to be read.
+Replies that change their mood halfway get the label of the newest sentence (rows with "whole").
 Aiden's previous reply is not an input (emotion_text.model_inputs): an old mood cannot leak into the next reply.
 Check (never trained on): emotion_challenge_live.jsonl (polite replies), emotion_challenge_rules.jsonl (rules 1, 3, 4) and
-emotion_conversations.jsonl (a real live conversation and 12 multi-turn ones, judged clause by clause).
+emotion_conversations.jsonl (two real live conversations and 17 multi-turn ones, judged clause by clause).
 
-    python -m qwen_avatar.emotion_starter --out weights/emotion/emotion_predictor_starter_v4.pt [--base DIR] [--device cuda]
+    python -m qwen_avatar.emotion_starter --out weights/emotion/emotion_predictor_starter_v5.pt [--base DIR] [--device cuda]
 """
 from __future__ import annotations
 
@@ -58,9 +59,9 @@ def write_dataset(out: Path, copies: int = 3, seed: int = 5) -> dict:
     rows, x = _read(SEED_FILE), json.loads(REPLY_FILE.read_text(encoding="utf-8"))
     split, nth, held = {"train": [], "val": []}, {}, {"train": {e: [] for e in REPLIES}, "val": {e: [] for e in REPLIES}}
 
-    def add(where, kind, emotion, user, response):
+    def add(where, kind, emotion, user, response, whole=False):
         split[where].append({"id": f"seed_{kind}_{where}_{len(split[where]):05d}", "emotion": emotion, "user": user,
-                             "prev": "", "response": response})
+                             "prev": "", "response": response, **({"whole": True} if whole else {})})
 
     def halves(items):
         return {"train": [v for i, v in enumerate(items) if i % 9], "val": [v for i, v in enumerate(items) if i % 9 == 0]}
@@ -119,6 +120,46 @@ def write_dataset(out: Path, copies: int = 3, seed: int = 5) -> dict:
                 n = 4 if where == "train" else 1
                 for u in rnd.sample(asks[where], min(n, len(asks[where]))) + rnd.sample(plain_users, n):
                     add(where, "expressive", e, u, a)
+        # ---- the mood changes inside the reply: the newest sentence decides
+        train = where == "train"
+        part = {k: halves(v)[where] for k, v in x.items() if isinstance(v, list)}
+        opens = part["openings"] + part["calm"] + part["calm_long"] + part["facts"]
+        users = part["rude_users"] + plain_users + part["cutoff_users"]
+        for e, pieces in x["turns"].items():
+            new = halves(pieces)[where] + (halves(x["expressive"][e])[where] if e != "sad" else [])
+            for a in new:
+                for _ in range((14 if e == "sad" else 5) if train else 1):
+                    add(where, "turn", e, rnd.choice(users), f"{rnd.choice(opens)} {a}", whole=True)
+        for _ in range(260 if train else 12):                           # the same openings, and it stays calm
+            add(where, "turn", "neutral", rnd.choice(users), f"{rnd.choice(opens)} {rnd.choice(part['calm'] + part['calm_long'])}", whole=True)
+        for setup, punch in part["jokes"]:
+            for _ in range(6 if train else 1):
+                start = rnd.choice(["", rnd.choice(opens) + " "]) + rnd.choice(part["joke_intros"])
+                for text in (start, f"{start} {setup}", f"{start} {setup} {punch}", f"{start} {setup} {punch} {rnd.choice(part['thanks'][-3:] + ['I hope you liked it!'])}"):
+                    add(where, "joke", "happy", rnd.choice(part["joke_users"]), text, whole=True)
+        for a in part["openings"]:                                      # a calm opening alone is calm, also before a joke
+            for u in rnd.sample(plain_users, 3 if train else 1) + rnd.sample(part["rude_users"], 2 if train else 1) + rnd.sample(part["joke_users"], 3 if train else 1):
+                add(where, "plain", "neutral", u, a)
+        for u, a in part["loaded"]:                                     # feeling words in a plain answer, mild compliments: calm
+            for _ in range(3 if train else 1):
+                add(where, "plain", "neutral", u, a)
+            if train:
+                add(where, "plain", "neutral", u, f"{rnd.choice(part['openings'][:4] + ['Sure.', 'Okay.', 'Good question.'])} {a}", whole=True)
+        for u in part["request_users"]:
+            for a in rnd.sample(part["request_replies"], 5 if train else 1):
+                add(where, "plain", "neutral", u, a)
+        for e in ("sad", "angry", "disgust"):                           # a tip or question after sympathy: the feeling stays
+            for u in held[where][e]:
+                for _ in range(2 if train else 1):
+                    tips = rnd.sample(part["tips_after"] + part["practical_any"], 2) if train else part["tips_after"][:1]
+                    start = rnd.choice(list(SORRY) + x["long"][e] + (part["gentle"] if e == "sad" else []))
+                    add(where, "tip", e, u, " ".join([start] + tips[:rnd.choice([1, 2])]), whole=True)
+        for a in part["encourage"]:                                     # sympathy first, then real encouragement
+            for _ in range(4 if train else 1):
+                add(where, "turn", "happy", rnd.choice(part["encourage_users"]), f"{rnd.choice(SORRY[:3])} But {a[0].lower() + a[1:] if not a.startswith('I') else a}", whole=True)
+        for u in part["cutoff_users"]:                                  # half a sentence says nothing yet
+            for a in rnd.sample(part["listening"], min(len(part["listening"]), 8 if train else 1)):
+                add(where, "cutoff", "neutral", u, a)
     for name, part in split.items():
         rnd.shuffle(part)
         (out / f"{name}.jsonl").write_text("".join(json.dumps(v) + "\n" for v in part), encoding="utf-8")

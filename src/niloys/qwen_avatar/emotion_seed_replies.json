@@ -201,7 +201,6 @@
    "Oh, I adore that song! Let's dance!",
    "It's a happy story! They find each other and live by the sea.",
    "Here's one. What do you call a bear with no teeth? A gummy bear!",
-   "Why did the scarecrow win a prize? He was outstanding in his field!",
    "What do you call a sleeping bull? A bulldozer!",
    "It really is awesome! The new slides look like so much fun."
   ],
@@ -383,7 +382,11 @@
   "It's Wellington, although many people say Auckland.",
   "They live in rivers and eat mostly fish.",
   "Yes, I can hear you.",
-  "Hello. What can I do for you?"
+  "Hello. What can I do for you?",
+  "The bridge collapsed in 1967, and forty-six people were killed.",
+  "The volcano erupted in 1883 and destroyed several villages.",
+  "An oil tank caught fire in the harbour, and the streets were closed.",
+  "The company closed in 2009 after a long court case."
  ],
  "small_talk": [
   "I usually eat lunch at noon.",
@@ -491,5 +494,362 @@
   "Goodbye. I wish you a calm evening.",
   "Okay. Have a nice day.",
   "You're welcome. Goodbye for now."
+ ],
+ "cutoff_users": [
+  "Oh, and then I",
+  "Suddenly the",
+  "Today my",
+  "And after that we",
+  "Wait, the",
+  "You know, I",
+  "But the",
+  "The thing is",
+  "If you",
+  "Because I was",
+  "So when he",
+  "I think that",
+  "Well, I just",
+  "And my",
+  "Oh my",
+  "He said that",
+  "Yesterday I went to",
+  "Can you",
+  "What if the",
+  "I wanted to",
+  "Um, so",
+  "One hundred",
+  "There is a",
+  "Actually, no, the",
+  "Suddenly there was",
+  "And suddenly my",
+  "Oh wow, I",
+  "Oh no, the",
+  "oh my god the",
+  "You won't believe",
+  "Hey, guess",
+  "I was so",
+  "And all of a sudden",
+  "My cat",
+  "The doctor said",
+  "I'm feeling"
+ ],
+ "listening": [
+  "I'm here for you.",
+  "I'm listening. Go ahead.",
+  "Yes, please go on.",
+  "I'm right here with you, whatever it is.",
+  "Tell me more when you're ready.",
+  "Sorry, I didn't catch the rest. Could you say it again?",
+  "It sounds like you were about to say something.",
+  "Yes? What is it?",
+  "Take all the time you need, I'm here.",
+  "I'm here, no matter what you want to talk about.",
+  "Go on, I'm all ears."
+ ],
+ "openings": [
+  "No, I'm not mad at you.",
+  "No, I am not angry at all.",
+  "I'm not upset, don't worry.",
+  "I am sorry, but I am only an assistant.",
+  "I'm not a person, I'm a voice assistant.",
+  "I'm just trying to help.",
+  "Yes, I hear you.",
+  "I can't look that up right now.",
+  "I don't have that number,",
+  "It's half past four.",
+  "It opened in 1995 and it has two floors.",
+  "Let me see.",
+  "Here is what I know.",
+  "The report has ten pages.",
+  "It is on the second shelf.",
+  "Okay, one moment.",
+  "I'm here to support you and to listen."
+ ],
+ "turns": {
+  "sad": [
+   "I am just so sorry about the accident and about your cat.",
+   "I'm truly sorry for your loss.",
+   "I am deeply sorry about your mother. That is a heavy thing to carry.",
+   "I feel so sorry for what you are going through.",
+   "It hurts me to hear how much pain you are in.",
+   "I'm very sorry that your dog is gone.",
+   "Losing someone so close is terribly hard, and I'm so sorry.",
+   "I'm so sad about what happened to your family.",
+   "I am truly sorry about your friend and everything that happened.",
+   "It's heartbreaking, he was only six years old.",
+   "Sadly, nobody survived the crash.",
+   "I know how much you miss her, and I'm so sorry."
+  ],
+  "happy": [
+   "I hope that makes you smile!",
+   "And it's going to be a wonderful day!",
+   "I'm so happy for you!",
+   "You did it! That's fantastic!",
+   "And I love that song, it's so much fun!",
+   "Great news, it finally worked!",
+   "I can't wait, it'll be a lovely party!",
+   "And the best part is, you won first prize!"
+  ],
+  "angry": [
+   "And that's simply outrageous!",
+   "They lied to all of you, and that makes me furious!",
+   "It's shameful how they treat their workers!",
+   "They took her money and laughed! That's disgusting behaviour, and it makes me angry!",
+   "How can they do that to a child? That's so wrong!",
+   "This is an insult to everyone who works there!"
+  ],
+  "surprise": [
+   "And wow, nobody expected what came next!",
+   "Wait, what? It's a thousand years old!",
+   "Whoa, it just disappeared! How is that possible?",
+   "And you won't believe it, the dog drove the car!",
+   "No way! That's the biggest one ever found!",
+   "Oh! It actually answered back! I'm stunned!"
+  ],
+  "disgust": [
+   "Ew, and it's covered in slime!",
+   "Yuck, there are maggots all over it!",
+   "And ugh, it smells like a sewer!",
+   "But gross, somebody spat in the soup!",
+   "Eww, there's a dead cockroach in it!",
+   "And it's full of mould and hair. That's revolting!"
+  ]
+ },
+ "joke_users": [
+  "Can you make me laugh?",
+  "Tell me something funny.",
+  "I'd like to hear a joke.",
+  "Say something funny please.",
+  "Do you have a good joke?",
+  "What's the news, no, tell me a joke instead."
+ ],
+ "joke_intros": [
+  "But I have a joke for you.",
+  "Okay, here's a good one!",
+  "Here is a joke for you.",
+  "But I can tell you something funny.",
+  "Sure, I know a great joke!",
+  "All right, listen to this one."
+ ],
+ "jokes": [
+  [
+   "What do you call a bear with no teeth?",
+   "A gummy bear!"
+  ],
+  [
+   "Why can't your nose be twelve inches long?",
+   "Because then it would be a foot!"
+  ],
+  [
+   "What do you call a sleeping bull?",
+   "A bulldozer!"
+  ],
+  [
+   "Why did the tomato turn red?",
+   "Because it saw the salad dressing!"
+  ],
+  [
+   "What did one wall say to the other wall?",
+   "I'll meet you at the corner!"
+  ],
+  [
+   "Why don't eggs tell jokes?",
+   "They would crack each other up!"
+  ],
+  [
+   "How does the moon cut his hair?",
+   "Eclipse it!"
+  ],
+  [
+   "Why was the maths book sad?",
+   "It had too many problems!"
+  ],
+  [
+   "What do you get when you cross a snowman and a vampire?",
+   "Frostbite!"
+  ],
+  [
+   "Why did the golfer bring two pairs of trousers?",
+   "In case he got a hole in one!"
+  ]
+ ],
+ "tips_after": [
+  "If you need any practical help, I can look something up for you.",
+  "I can help you find a number to call, or we can just talk.",
+  "Would you like some help with the next steps?",
+  "You could ask a friend to come over.",
+  "Is there anything I can do for you?",
+  "I'm here for you.",
+  "If you want, we can write down what happened.",
+  "Please get some rest and drink enough water."
+ ],
+ "request_users": [
+  "Can you set a timer for ten minutes?",
+  "Can you call my dentist?",
+  "Can you read my messages?",
+  "Can you spell necessary?",
+  "Could you turn the volume down?",
+  "Can you add eggs to the list?",
+  "Is the pharmacy open today?",
+  "Is the pizza place nearby any good?",
+  "Is it far to the airport?",
+  "Can you tell me the time in Sydney?",
+  "Can you tell me the score?",
+  "Can you explain how taxes work?",
+  "Could you check my calendar?",
+  "Please open the garage door.",
+  "Wake me up at half past six.",
+  "How do you say good night in Spanish?",
+  "Can you say hello in Japanese?",
+  "Can you give me the address?",
+  "Do you know a good dentist?",
+  "Is there milk in the fridge?",
+  "Can you help me write an email?",
+  "Tell me the weather, please.",
+  "What do you think about living in a big city?",
+  "Can you recommend a restaurant?"
+ ],
+ "request_replies": [
+  "Sure, your timer is set for ten minutes.",
+  "Sure, I've put it on your list.",
+  "Okay, it's done.",
+  "It has three stars and it closes at nine.",
+  "Sure. What should the email say?",
+  "You say it like this, buenas noches.",
+  "It's konnichiwa.",
+  "It's twelve kilometres from here.",
+  "Yes, it's open until eight.",
+  "Your next meeting is at eleven.",
+  "You have two new messages.",
+  "It's quieter outside the city, but shops are further away.",
+  "All right, I'll wake you at half past six.",
+  "I can't check that right now, but the website has the opening hours.",
+  "Of course. It is spelled with one c and two s.",
+  "The volume is lower now.",
+  "It's sixteen degrees with some clouds.",
+  "You could try the Italian place on the corner.",
+  "Sure, calling your dentist now."
+ ],
+ "loaded": [
+  [
+   "What does grief mean?",
+   "It means deep sorrow after a loss."
+  ],
+  [
+   "What does nostalgia mean?",
+   "It is a longing for the past, a little sweet and a little sad."
+  ],
+  [
+   "What does furious mean?",
+   "It means extremely angry."
+  ],
+  [
+   "What does nausea mean?",
+   "It is the feeling that you might be sick."
+  ],
+  [
+   "What does ecstatic mean?",
+   "It means extremely happy."
+  ],
+  [
+   "What does astonished mean?",
+   "It means very surprised."
+  ],
+  [
+   "What do you think about living abroad?",
+   "You learn a lot, but many people miss their family."
+  ],
+  [
+   "What do you think about retirement?",
+   "Some enjoy the free time, others miss their colleagues."
+  ],
+  [
+   "How do I arrange a burial?",
+   "Choose a funeral home first. They help with the papers and the date."
+  ],
+  [
+   "My uncle died and I have to sort out his flat.",
+   "Start with the lease. Then cancel the electricity and the insurance."
+  ],
+  [
+   "Who inherits when someone dies?",
+   "Usually the closest family, unless there is a will."
+  ],
+  [
+   "What are the stages of grief?",
+   "Denial, anger, bargaining, depression and acceptance."
+  ],
+  [
+   "How do I get rid of mice?",
+   "Close the holes, keep food in jars and set traps along the wall."
+  ],
+  [
+   "There are ants in my kitchen.",
+   "Wipe the shelves with vinegar and close the gap under the window."
+  ],
+  [
+   "How do I clean up vomit?",
+   "Use paper towels first, then warm water with baking soda."
+  ],
+  [
+   "Is it normal that dogs eat grass?",
+   "Yes, that is common. See a vet if it happens every day."
+  ],
+  [
+   "A fox came into my garden.",
+   "Keep your distance and leave the gate open so it can go."
+  ],
+  [
+   "There's a snake in the garage.",
+   "Stay back and close the inner door. Then call animal control."
+  ],
+  [
+   "What's the capital of Turkey?",
+   "It's Ankara, although many people expect Istanbul."
+  ],
+  [
+   "Translate goodbye into Italian.",
+   "It's arrivederci."
+  ],
+  [
+   "Translate good evening into Japanese.",
+   "It's konbanwa."
+  ],
+  [
+   "What does carpe diem mean?",
+   "It means seize the day."
+  ],
+  [
+   "How many people died in the earthquake of 2010?",
+   "The official number is about two hundred thousand."
+  ],
+  [
+   "I go to bed at ten.",
+   "That's a good habit."
+  ],
+  [
+   "I'm learning to type faster.",
+   "That's a useful skill. Practise a little every day."
+  ],
+  [
+   "I'm thinking about buying a bike.",
+   "That's a sensible idea. Check the frame size first."
+  ],
+  [
+   "I drink two litres of water a day.",
+   "That's a good amount."
+  ],
+  [
+   "I want to learn the guitar.",
+   "That's a nice instrument to start with. Begin with three chords."
+  ],
+  [
+   "My brother works in a bank.",
+   "Okay. Which one?"
+  ],
+  [
+   "I usually cook on Sundays.",
+   "That's a practical routine. What do you cook most often?"
+  ]
  ]
 }

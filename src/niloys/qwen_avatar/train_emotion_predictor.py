@@ -140,7 +140,8 @@ def normalise_rows(rows: list[dict]) -> list[dict]:
         e = label_name(r.get("emotion", r.get("label")))
         out.append({"id": r.get("id", ""), "emotion": e, "label": LABEL_INDEX[e], "user": r.get("user", "") or "",
                     "prev": r.get("prev", "") or "", "response": r["response"],
-                    "prefixes": clause_prefixes(r["response"]) or [r["response"]],
+                    # "whole": the mood changes inside this reply, so its beginning alone must not get the label
+                    "prefixes": [r["response"]] if r.get("whole") else clause_prefixes(r["response"]) or [r["response"]],
                     "soft": r.get("judge_probs"), "mode": r.get("mode", ""), "domain": r.get("domain", ""),
                     "note": r.get("note", "")})
     return out
