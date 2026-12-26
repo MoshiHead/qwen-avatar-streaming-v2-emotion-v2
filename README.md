@@ -360,6 +360,11 @@ student remembers 10.24 s, the emotion clips are all speech, and a memory full o
 freezes the student's state after `--idle_hold_s` (`AVATAR_IDLE_HOLD_S`, default 1 s, 0 = off) of silence; blinks go on. No
 retraining. Test: `tools/dev/test_idle_hold_cpu.py`.
 
+The emotion packs also rest with the lips a little apart, and the hold kept that. `qwen_avatar/lip_rest.py` reads the lip gap
+from the 32 motion values (`lip_rest.json`, fitted on real rendered frames of this avatar) and closes the lips when a sentence
+ends: closed about 0.3-0.5 s after the last word, free again before the next word is heard; frames of speech are bit-identical.
+`--close_lips` (`AVATAR_CLOSE_LIPS`, default 1, 0 = off). Another avatar needs a re-fit: `python -m qwen_avatar.lip_rest --help`.
+
 **Gates** (`qwen_avatar.renderer_gate`; thresholds in `DEFAULT_THRESHOLDS`): per emotion and region (brows, eyes,
 mouth) *transfer* (the student's change relative to the teacher's, 0.7-1.6) and *shape* (cosine ≥ 0.7); teacher
 visibility; neutral-talking PSNR and the identity anchor vs the original renderer; frame-to-frame *spike*, *jerk*

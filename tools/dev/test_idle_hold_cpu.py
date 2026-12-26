@@ -1,4 +1,5 @@
-"""CPU check of the live engine's idle hold (no weights needed): long silence cannot make the lips move, speech is untouched.
+"""CPU check of the live engine in silence (no weights needed): long silence cannot make the lips move (idle hold), the lips close
+after a sentence (lip_rest), speech is untouched.
 
     python tools/dev/test_idle_hold_cpu.py
 """
@@ -14,6 +15,7 @@ import torch
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "src" / "niloys"))
 from qwen_avatar import engine as E                              # noqa: E402
+from qwen_avatar import lip_rest as LR                           # noqa: E402
 from student.model import CausalMotionStudent, StudentConfig     # noqa: E402
 
 E.t19.STUDENT_GRAPH = False
@@ -101,4 +103,44 @@ check("reset clears the hold", e._idle is None and e._quiet == 0)
 svc, sh = (ROOT / "src/niloys/qwen_avatar/service.py").read_text(encoding="utf-8"), (ROOT / "scripts/serve.sh").read_text(encoding="utf-8")
 check("the live service switches it on by default (1 s)", bool(re.search(r'"--idle_hold_s", type=float, default=1.0', svc))
       and 'idle_hold_s=getattr(args, "idle_hold_s", 1.0)' in svc and "AVATAR_IDLE_HOLD_S:-1.0" in sh)
-print(f"\nALL {n_ok} IDLE-HOLD CPU CHECKS PASSED")
+
+# ---- closed lips (lip_rest): the same engine, its resting pose read as "lips apart"
+L = LR.LipRest.load()
+rest_gap = float(L.gap(torch.tensor(on[300:301]))[0])
+
+
+def lips_engine(hold=1.0, closed=False):
+    x = engine(hold)
+    x.lips = LR.LipRest.load()
+    x.lips.b += (-0.5 if closed else 0.08) - rest_gap            # the model is untrained: only the zero of the read-out is moved
+    return x
+
+
+e = lips_engine()
+gap = lambda m: e.lips.gap(torch.tensor(m)).numpy()              # noqa: E731
+got = run(e, clip)
+check("the resting pose has open lips without the fix, closed lips with it", gap(on[300:460]).min() > 0.05
+      and abs(gap(got[300:460]) - LR.TARGET).max() < 1e-3, f"{gap(on[300:460]).max():.3f} -> {gap(got[300:460]).max():.3f}")
+check("closed 0.4 s after the last spoken frame is shown", gap(got[2 * 32 + 10:460]).max() < LR.TARGET + 1e-3)
+check("and perfectly still: closing brings no lip movement back (only float rounding)", move(got[h + 8:460]) < 1e-5)
+check("every frame whose own audio is speech is bit-identical", np.array_equal(got[:2 * 33], on[:2 * 33]) and np.array_equal(got[2 * 232:], on[2 * 232:]))
+check("a gap inside a sentence (0.24 s) never triggers it", np.array_equal(run(lips_engine(), sp1 + quiet(3) + sp2), run(engine(1.0), sp1 + quiet(3) + sp2)))
+check("lips that are already closed are left alone", np.array_equal(run(lips_engine(closed=True), clip)[80:460], on[80:460]))
+e = lips_engine()
+run(e, sp1 + quiet(40))
+e._quiet, e._idle = 0, None                                      # what _apply_emotion does in silence
+check("an emotion change in silence keeps the lips shut", gap(run(e, quiet(40))).max() < LR.TARGET + 1e-3)
+e.reset()
+check("reset opens them again (a new talk starts free)", e.lips.c == 0.0 and e._silent == 0)
+check("another avatar's motion is refused, this one accepted", L.fits(L.mean) and not L.fits(L.mean + 3 * L.std))
+rng2 = np.random.default_rng(3)
+M = rng2.normal(size=(600, 32)) * np.linspace(0.5, 2, 32)
+wt = rng2.normal(size=32) * 0.01
+F = LR.LipRest(LR.fit(M, M @ wt + 0.05, np.arange(600) // 100))
+check("the re-fit recovers a known read-out and its direction moves the gap one to one", abs(float(F.w @ F.d) - 1) < 1e-4
+      and np.corrcoef(F.gap(torch.tensor(M)).numpy(), M @ wt)[0, 1] > 0.99)
+eng = (ROOT / "src/niloys/qwen_avatar/engine.py").read_text(encoding="utf-8")
+check("the live service closes the lips by default, offline tools do not", "close_lips: bool = False" in eng and LR.FILE.is_file()
+      and bool(re.search(r'"--close_lips", type=int, default=1', svc)) and 'close_lips=bool(getattr(args, "close_lips", 1))' in svc
+      and "AVATAR_CLOSE_LIPS:-1" in sh)
+print(f"\nALL {n_ok} SILENCE CPU CHECKS PASSED")

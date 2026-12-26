@@ -22,6 +22,9 @@ memory. The original adapter stays calm then; with an emotion pack (trained on c
 by themselves, up to the motion of real speech, and the next words are articulated too weakly. So after `idle_hold_s` of silence the student's
 state is frozen at that calm moment: the face rests (the renderer keeps blinking) and the next words start from a state that
 still holds the last speech.
+
+Closed lips (`lip_rest`, 2026-12-26). The pose the student rests in after a sentence often has the lips a little apart, and the
+hold would keep it. qwen_avatar/lip_rest.py reads the lip gap from the motion and closes it while the avatar is silent.
 """
 from __future__ import annotations
 
@@ -55,7 +58,7 @@ class AudioMotionEngine:
                  emotion_pack: str | None = None, emotion: str | None = None,
                  emotion_cfg: float | None = None, emotion_strength: float | None = None,
                  emotion_offset: float | None = None, emotion_clamp: float | None = None,
-                 idle_hold_s: float = 0.0):
+                 idle_hold_s: float = 0.0, close_lips: bool = False):
         self.idle_steps = int(np.ceil(float(idle_hold_s) / 0.08)) if idle_hold_s and idle_hold_s > 0 else 0     # 0 = off (offline tools); the service: 1 s
         self._quiet, self._idle = 0, None
         self.device = torch.device(device)
@@ -130,6 +133,16 @@ class AudioMotionEngine:
                       f"adapter was trained with ({want[:12]}); lip sync will be degraded", flush=True)
         self.fx = MimiFeatureStream(load_mimi_encoder(mimi_path, self.device), self.device)
         self.ctx = ContextStack(self.k, torch.tensor(af["pad"], dtype=torch.float32, device=self.device))
+        if close_lips:
+            from qwen_avatar.lip_rest import FILE, LipRest
+            if FILE.is_file():
+                self.lips = LipRest.load(device=self.device, lookahead=self.L)
+            else:
+                print(f"[qwen_avatar] WARNING: {FILE} is missing: the lips are not closed in silence", flush=True)
+            if self.lips is not None and not self.lips.fits(model.motion_mean):
+                print("[qwen_avatar] WARNING: lip_rest.json was fitted on another avatar's motion: the lips are not closed in "
+                      "silence (re-fit with python -m qwen_avatar.lip_rest)", flush=True)
+                self.lips = None
         self.D = t19.load_distilled_renderer(renderer_path, self.device)
         self.r_dtype = next(self.D.parameters()).dtype
         self.guard = self._load_guard(renderer_path)
@@ -158,6 +171,9 @@ class AudioMotionEngine:
 
     def reset(self) -> None:
         self._quiet, self._idle = 0, None
+        self._silent = 0
+        if self.lips is not None:
+            self.lips.reset()
         self.fx.reset()
         self.ctx.reset()
         self.holder.stream_state = None
@@ -171,13 +187,18 @@ class AudioMotionEngine:
             self._apply_emotion()
         x = torch.from_numpy(np.ascontiguousarray(pcm, dtype=np.float32)).to(self.device)
         z = self.ctx.push(self.fx.step(x))                  # always: the encoder stays in sync with the audio
-        motion = self._student_step(z, quiet=float(np.sqrt(np.mean(np.square(pcm, dtype=np.float64)))) < self.IDLE_RMS)
+        quiet = float(np.sqrt(np.mean(np.square(pcm, dtype=np.float64)))) < self.IDLE_RMS
+        motion = self._student_step(z, quiet=quiet)
         if self.emotion_pack:
             motion = self._display_offset(motion)
+        self._silent = self._silent + 1 if quiet else 0     # unlike _quiet not restarted by an emotion change: the lips stay shut
+        if self.lips is not None:
+            motion = self.lips.apply(motion, self._silent)
         self.timing["feat_student_ms"] = (time.perf_counter() - t0) * 1000.0
         return motion
 
     IDLE_RMS = 0.003                                         # ~ -50 dBFS: digital silence and the TTS noise floor
+    lips, _silent = None, 0                                  # closed lips in silence (lip_rest.LipRest); off by default
     idle_steps, _quiet, _idle = 0, 0, None                   # hold off unless the constructor sets it
     _IDLE_KEYS = (t19.K_KEY, t19.V_KEY, t19.F_KEY, t19.PM_KEY, t19.N_KEY, "_student_gain_mu")
 

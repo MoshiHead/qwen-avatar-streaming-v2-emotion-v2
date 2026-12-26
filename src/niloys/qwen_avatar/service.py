@@ -107,7 +107,8 @@ class AvatarService:
                                        emotion_strength=getattr(args, "emotion_strength", None),
                                        emotion_offset=getattr(args, "emotion_offset", None),
                                        emotion_clamp=getattr(args, "emotion_clamp", None),
-                                       idle_hold_s=getattr(args, "idle_hold_s", 1.0))
+                                       idle_hold_s=getattr(args, "idle_hold_s", 1.0),
+                                       close_lips=bool(getattr(args, "close_lips", 1)))
         self.eng = engine
         self.L = int(engine.L)
         self.fifo = TL.SegmentFifo(args.max_queue_s)
@@ -569,6 +570,7 @@ def main():
     ap.add_argument("--blend_frames", type=int, default=6, help="barge-in crossfade (25 fps frames)")
     ap.add_argument("--idle_hold_s", type=float, default=1.0,
                     help="after this much silence the face rests (no lip motion of its own; blinks go on); 0 = off")
+    ap.add_argument("--close_lips", type=int, default=1, help="1: the lips close when a sentence ends (lip_rest.py); 0 = off")
     ap.add_argument("--lead_steps", type=int, default=1, help="produce up to N steps ahead of real time")
     ap.add_argument("--jpeg_quality", type=int, default=85)
     ap.add_argument("--max_queue_s", type=float, default=120.0)
