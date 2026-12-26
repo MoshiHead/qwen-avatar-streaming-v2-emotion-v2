@@ -75,16 +75,17 @@ size = np.abs(const["happy"]).max()
 check("one emotion shown: the same motion as before (all 6 + the original adapter)", err < 1e-4 * size, f"{err:.1e} of {size:.1f}")
 sw = run(engine("neutral"), talk, {20: [{"emotion": "happy"}]})
 check("before the switch nothing changes", np.array_equal(sw[:40], const["neutral"][:40]))
-check("0.48 s after it the new emotion is complete (as if it had always been on)", np.abs(sw[52:] - const["happy"][52:]).max() < 1e-4 * size)
+FD = E.AudioMotionEngine.FADE_FRAMES
+check(f"{FD * 0.04:.2f} s after it the new emotion is complete (as if it had always been on)", np.abs(sw[40 + FD:] - const["happy"][40 + FD:]).max() < 1e-4 * size)
 old = run(engine("neutral", warm=False), talk, {20: [{"emotion": "happy"}]})
 check("(the old one-row switch still differed then)", np.abs(old[52:56] - const["happy"][52:56]).max() > 1e-2 * size)
-k = (np.arange(12) + 1) / 12
+k = (np.arange(FD) + 1) / FD
 k = (k * k * (3 - 2 * k))[:, None]
-check("during the fade both faces follow the speech (no frozen pose)", np.abs(sw[40:52] - (const["neutral"][40:52] * (1 - k) + const["happy"][40:52] * k)).max() < 1e-4 * size)
+check("during the fade both faces follow the speech (no frozen pose)", np.abs(sw[40:40 + FD] - (const["neutral"][40:40 + FD] * (1 - k) + const["happy"][40:40 + FD] * k)).max() < 1e-4 * size)
 two = run(engine("neutral"), talk, {20: [{"emotion": "happy"}], 22: [{"emotion": "sad"}], 23: [{"emotion": "sad"}, {"cfg": 1.5}]})
 mid = const["neutral"][43] * (1 - k[3]) + const["happy"][43] * k[3]
 check("a new emotion during a fade starts from the mix shown now", np.abs(two[44] - ((const["neutral"][44] * (1 - k[3]) + const["happy"][44] * k[3]) * (1 - k[0]) + const["sad"][44] * k[0])).max() < 1e-4 * size)
-check("asking for the same emotion again does not disturb the fade", np.abs(two[56:] - const["sad"][56:]).max() < 1e-4 * size)
+check("asking for the same emotion again does not disturb the fade", np.abs(two[44 + FD:] - const["sad"][44 + FD:]).max() < 1e-4 * size)
 cut = run(engine("neutral"), talk, {20: [{"emotion": "happy", "blend": False}]})
 check("blend=False is still a hard cut", np.abs(cut[40:] - const["happy"][40:]).max() < 1e-4 * size)
 
@@ -93,8 +94,8 @@ clip = talk[:30] + quiet + talk[30:50]
 a, b = run(engine("sad"), clip), run(engine("neutral"), clip)
 m = run(engine("sad"), clip, {30 + 32: [{"emotion": "neutral"}]})                      # 2.5 s of silence: back to neutral
 check("rest in silence: the held face fades to the held neutral face", np.abs(m[150:178] - b[150:178]).max() < 1e-4 * size)
-check("and is perfectly still before and after the fade", np.abs(np.diff(m[100:124], axis=0)).max() == 0 and np.abs(np.diff(m[140:178], axis=0)).max() < 1e-6 * size)
-s = np.abs(np.diff(m[122:140], axis=0)).max(1)
+check("and is perfectly still before and after the fade", np.abs(np.diff(m[100:124], axis=0)).max() == 0 and np.abs(np.diff(m[146:178], axis=0)).max() < 1e-6 * size)
+s = np.abs(np.diff(m[122:146], axis=0)).max(1)
 total = np.abs(a[120] - b[120]).max()
 check("no staircase: no step above a quarter of the change", s.max() < 0.25 * total, f"{s.max() / total:.2f}")
 e = engine("neutral")

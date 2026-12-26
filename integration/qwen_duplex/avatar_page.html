@@ -128,9 +128,10 @@ function onAvatarPacket(buf){
 }
 function drawLoop(){
   if(pac&&av.frames.length){
-    const at=pac.currentTime-outLatency(pac);let pick=null;
-    while(av.frames.length&&av.frames[0].t<=at){const fr=av.frames.shift();if(pick)pick.bmp?.close?.();pick=fr;}
-    if(pick&&pick.bmp){drawBitmap(pick.bmp);pick.bmp.close();}
+    // Newest due frame that is decoded. A frame still being decoded is shown one screen refresh later; it used to be thrown away.
+    const at=pac.currentTime-outLatency(pac);let k=-1;
+    for(let i=0;i<av.frames.length&&av.frames[i].t<=at;i++)if(av.frames[i].bmp)k=i;
+    if(k>=0){drawBitmap(av.frames[k].bmp); for(const f of av.frames.splice(0,k+1))f.bmp?.close?.();}
   }
   requestAnimationFrame(drawLoop);
 }

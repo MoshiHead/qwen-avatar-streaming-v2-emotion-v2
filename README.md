@@ -355,6 +355,22 @@ number of steps: only the map changed -> error left / right side 4.65 / 3.80 -> 
 4.68 -> 3.98, brows and mouth unchanged; only the network changed (eye area) -> error 3.36 -> 2.91, match 0.855 -> 0.892. The gate and the video gate compare the fine texture at 512 px with open eyes **and**
 inside blinks (`detail/...` checks; before: 256 px, open eyes only). Only 05c has to run again, not 05a or 05b.
 
+**Live look: closed lips, blinks, disgust eyes, emotion changes (2026-12-26, recordings of all six emotions).** What was wrong and why:
+
+| Seen live | Root cause | Fix |
+| --- | --- | --- |
+| soft, pale lips after a sentence; soft lips in speech | B2's bank held only speech: no closed lips, no resting face (the full renderer draws them sharply). The lips had no loss share of their own | `runtime_bank.py`: 360 sessions through the real engine go into the bank; `--loss_map balanced_lips` |
+| surprise: eyes close half way in every blink (22-37 % still visible) | the `delta` blink adds the NEUTRAL lid movement to the wider eyes | `eye_blink.py`, `--blink_mode motion`: the lids of every emotion really close; only the eye area moves |
+| disgust: eyes look blurred | not blur: eyes squint to 55 % of neutral, no light reflection left | a soft limit for squinting (same module) |
+| the same three blinks every 14.7 s | fixed loop | the engine continues behind any blink while the eyes are shut (`BlinkOrder`; only with a renderer of this recipe) |
+| the face snaps to a new emotion (up to 45 % of the change in one frame) | the bank had neutral <-> emotion only, no emotion -> emotion; 0.48 s fade; the page threw away frames decoded late | all 30 changes in the bank, 0.72 s fade, `page.html` / `avatar_page.html` draw late frames |
+| faint dot pattern on the chin | drawn by the full renderer itself | `undot` removes the 1-pixel checkerboard from the teacher frames |
+
+The motion sent to the renderer while Aiden speaks is unchanged, so the timing of the lips stays as it is. Only 05c runs again (it starts from the finished V8 renderer);
+the emotion pack and the emotion predictor stay. New gates: `blink_closed/...` (<= 15 % of the open eye left in a blink) and
+`rest_lips/...` (closed lips at least as sharp as the renderer it started from). Before training, 05c checks that the full renderer
+itself shuts the eyes in all emotions and stops if not.
+
 **Lips in silence (live service, 2026-12-26).** With an emotion pack the lips started to move by themselves in long pauses: the
 student remembers 10.24 s, the emotion clips are all speech, and a memory full of silence was never trained. The service now
 freezes the student's state after `--idle_hold_s` (`AVATAR_IDLE_HOLD_S`, default 1 s, 0 = off) of silence; blinks go on. No
@@ -383,6 +399,7 @@ step, bank hash — a changed bank refuses to resume); the LoRA from its own che
 **Tests that need no GPU** (`python tools/dev/<file>`): `test_renderer_gate.py` (metric math),
 `test_renderer_train_cpu.py` (sampler, temporal loss, evaluator, prerequisites), `test_renderer_bank_cpu.py` (bank ==
 the live runtime path), `test_renderer_main_cpu.py` (whole `main()` incl. gating, exit codes, resume),
+`test_live_look_cpu.py` (blinks, live motions in the bank, their gates), `node tools/dev/test_player_page.js` (no frame is lost in the browser),
 `test_renderer_detail_cpu.py` (detail branch, loss map, 512-px detail check), `test_b2_start_cell_cpu.py` (05c start cell),
 `check_notebooks.py` (the three notebooks: syntax, names, flags, cross-notebook paths and requirements),
 `test_stage_analysis_cpu.py` (stage-test metrics, issue detection, report), `test_stage_videos_cpu.py` (stage-test generation for
@@ -471,7 +488,7 @@ the same function in training and at runtime).
 
 **Switching (warm emotions, 2026-12-26).** The student remembers 10 s, so after a switch the old label stayed in its memory and
 the new face needed 1-2 s; the crossfade also started from a frozen pose. The service now runs all six emotions side by side
-(`EmotionMotionStudent.enable_warm`; possible because only the base row is fed back) and fades between them over 0.48 s
+(`EmotionMotionStudent.enable_warm`; possible because only the base row is fed back) and fades between them over 0.72 s
 (`engine.FADE_FRAMES`). Both faces follow the speech during the fade; with one emotion shown the motion is unchanged.
 `--warm_emotions` (`AVATAR_WARM_EMOTIONS`, default 1). Test: `tools/dev/test_auto_emotion_cpu.py`.
 

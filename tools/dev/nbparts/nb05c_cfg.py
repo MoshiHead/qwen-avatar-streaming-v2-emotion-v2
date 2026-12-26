@@ -18,18 +18,26 @@ B2_TRANS      = 600           # neutral <-> emotion crossfade sequences
 # Sharp eyes / blinks / sides of the face (first V8 run of 05c, 2026-12-26). That renderer drew the RIGHT AMOUNT of fine texture in
 # the wrong shape (match with the full renderer: eyes 0.42-0.48, surprise blink 0.02, sides 0.39-0.71). Causes: (1) its loss map gave
 # the eyes 3 % and the cheeks / under-eyes / sides / jaw edge 0 %; (2) its network has only 8-32 channels from 128 px up.
-B2_LOSS_MAP      = "balanced"      # fixed loss share per region: eyes 25, upper face 20, lower face 25, sides 25, background 5 %
+B2_LOSS_MAP      = "balanced_lips"  # fixed loss share per region: eyes 27, upper face 17, lips 18, chin / cheeks 13, sides 20, background 5 %
 B2_DETAIL_WIDTHS = "128,96,64,24"  # extra blocks at 64 / 128 / 256 / 512 px; start = exactly the frames of the renderer it is added to
-B2_DETAIL_LR     = 5e-4            # the new blocks start from zero, the rest (B2_LR) is already trained
+B2_DETAIL_LR     = 2e-4            # the blocks are already trained when B2 starts from the V8 renderer (5e-4 is used when they are new)
 B2_VGG_FACE      = 1.0             # face texture loss. The old weights (100 texture : 5 pixel) made the pixel and the motion loss
 B2_VGG_ALL       = 0.1             # 0.0002 % of the total, i.e. switched off. Now ~5 % pixel and ~2 % motion.
 B2_LOSS_L1_FACE  = 1500.0
 B2_LOSS_TEMPORAL = 1500.0
-B2_RESUME_FROM_PREVIOUS = True     # start from the finished 05c renderer of the old recipe when it is on this pod (else from B1)
-BLINK_MODE    = "delta"       # teacher blink composite. "replace" (what B1 / the earlier B2 used) overwrites the eye ellipses
+# Live look (2026-12-26, recordings of all six emotions). The renderer had only ever seen speech, blinks of the neutral face and
+# neutral <-> emotion crossfades. Live it must also draw closed lips, the resting face and changes between any two emotions, and
+# there it was soft or snapped. These sessions run through the real streaming engine and are added to the bank.
+B2_RUNTIME_SESSIONS = 360          # 4 x each of the 30 emotion changes in a pause / 4 x with the first word / 4 x inside a sentence
+B2_P_BLINK          = 0.30         # share of training frames inside a blink
+B2_RESUME_FROM_PREVIOUS = True     # start from the newest finished 05c renderer (this pod or its export/ folder), else from B1
+B2_START_RENDERER = None           # or the path of a renderer_emotion_final.pt to start from (e.g. the V8 one that notebook 04 streams)
+BLINK_MODE    = "motion"      # teacher blink. "motion": the eyelids of EVERY emotion really close and disgust squints less far
+                              # (qwen_avatar/eye_blink.py). The other modes, for reference:
+                              # "replace" (what B1 / the earlier B2 used) overwrites the eye ellipses
                               # with the NEUTRAL blink latent: that draws a SECOND eyebrow on happy / surprise (the ellipse
-                              # reaches the neutral brow height) and neutral eyes on every emotion. "delta" only adds the
-                              # eyelid motion of the blink. "auto" = inherit B1's mode (= replace).
+                              # reaches the neutral brow height) and neutral eyes on every emotion. "delta" (V8) only adds the
+                              # eyelid motion of the NEUTRAL blink: the wide surprise eyes never closed. "auto" = inherit B1's mode (= replace).
 VIDEO_SECONDS = 10.0          # length of the comparison videos
 VIDEO_CFG     = None          # None = the pack's default guidance (what the service uses); or e.g. 2.0
 PACK_OFFSET   = 0.0           # display offset written into a TUNED COPY of the pack (None = use the 05b pack as it is).
@@ -45,7 +53,7 @@ PACK_CLAMP    = 35.0          # motion clamp of the tuned copy (None = keep 16).
 # ============================================================================
 if SMOKE_TEST:
     WORK_DIR = WORK_DIR.rstrip("/") + "_smoke"
-    B2_STEPS, B2_WARMUP, B2_EVAL_EVERY, B2_GEN_CLIPS, B2_TRANS = 200, 20, 100, 40, 40
+    B2_STEPS, B2_WARMUP, B2_EVAL_EVERY, B2_GEN_CLIPS, B2_TRANS, B2_RUNTIME_SESSIONS = 200, 20, 100, 40, 40, 30
     VIDEO_SECONDS = 6.0
     FINAL_TEST_SECONDS = 6
     UPLOAD_REPO = ""
@@ -64,14 +72,17 @@ Third of three notebooks (05a → 05b → **05c**). Distils the **final** narrow
 **B2 motion bank.** Real retargeted emotion clips (natural onsets / offsets, strength 0.6-1.3) · the **real LoRA
 output** for all five emotions at guidance 1-2, built through the exact runtime path (guidance → clamp → motion gain →
 denorm; the display offset is 0) · the original adapter's talking motion (keeps neutral quality and identity) · smoothstep
-crossfades neutral ↔ emotion (0.3-1.5 s) · ≤ ~10 % synthetic offsets. Start = the B1 renderer; `motion_mean / motion_std /
+crossfades neutral ↔ emotion (0.3-1.5 s) · ≤ ~10 % synthetic offsets · **live sessions** through the real streaming engine:
+closed lips after a sentence, the resting face, all 30 emotion changes. Start = the newest finished 05c renderer (else B1); `motion_mean / motion_std /
 base_frame` stay frozen at `renderer_narrow.pt`'s values (the script refuses to continue otherwise). A **range guard**
 (raw motion range of the bank, stored in the renderer and applied by the engine) keeps the renderer from ever seeing a
 motion it was not trained on, the suspected cause of the happy / surprise flicker.
 
 **Sharp eyes, blinks and face edge.** Every face region has a fixed share of the loss (`renderer_regions.py`) and the renderer has
 an extra high-resolution branch (`student/renderer.py`). Every evaluation prints `detail match with the teacher` at 512 px, open
-eyes and blinks: **the eye numbers must climb within the first 3000 steps; if they do not, interrupt the run and send the log.**
+eyes, blinks, shut eyes and closed lips (`rest`). The line `INIT detail match …` shows the renderer it starts from: **the `rest` lips
+must climb above it and `eye still visible in a blink` for surprise must fall below 15 % within the first 4000 steps; if they do
+not, interrupt the run and send the log.**
 
 **Gates.** B2 gate (every evaluation; no renderer is written unless one passes) → **video gate** on the rendered
 comparison videos (same audio, same motion): expression transfer / shape per region vs the teacher, teacher visibility,

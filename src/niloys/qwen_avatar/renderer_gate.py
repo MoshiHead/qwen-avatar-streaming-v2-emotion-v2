@@ -44,6 +44,7 @@ DEFAULT_THRESHOLDS = {
     # Calibrated 2026-12-26 on held-out full-renderer frames: the blurry first V8 result had eyes 0.30-0.47, happy sides 0.62; the same
     # network after 900 CPU steps: old loss map eyes 0.70 / sides 0.42, balanced map 0.80 / 0.65
     "detail_min": {"eyes": 0.60, "sides": 0.60},
+    "shut_max": 0.15,          # part of the open eye that is left in a shut one (train_emotion_renderer.still_open)
     # stage A (the teacher itself)
     "a_upper_gain_min": 0.15,  # brows/forehead error of sad/angry/disgust must drop by >= 15 % (reference: 25 %)
     "a_regress_max": 0.05,     # eyes / mouth / full-frame error may get at most 5 % worse
@@ -223,6 +224,10 @@ CAUSES = {
     "spike": "frame-to-frame spikes (flicker): the motion leaves what the renderer was trained on (check the "
              "bank coverage and the range guard) or --loss_temporal is too small",
     "jerk": "frame-to-frame oscillation (flicker) in the student only",
+    "rest_lips": "closed lips after a sentence are drawn softer than by the renderer this run started from: the live motions are "
+                 "missing in the bank (--runtime_sessions) or the lips' share of the loss is too small (--loss_map balanced_lips)",
+    "blink_closed": "the eyes do not close in a blink: the blink phases are under-trained (--p_blink) or the bank's teacher frames were "
+                    "made with another --blink_mode",
     "neutral_quality": "neutral talking quality / avatar identity got worse than the ORIGINAL narrow renderer: the "
                        "bank has too little base (neutral talking) motion or the learning rate is too high; if the "
                        "ORIGINAL narrow renderer itself is far from the teacher on neutral frames, stage A changed "
@@ -302,9 +307,20 @@ def check_gate(m: dict, base: dict, th: dict | None = None, transfer_sets=("data
         if not (stage.startswith("final") or stage == "videos"):
             break                                               # B1 is only the start of B2: reported, not judged
         for kind, regs in kinds.items():
+            if kind == "shut":                                  # smooth lids have no texture to compare; judged by blink_closed
+                continue
             for r, lim in th["detail_min"].items():
                 nm = EMOTIONS.get(int(e), str(e))
                 add(f"detail/{nm}/{kind}/{r}", regs[r], not _nan(regs[r]) and regs[r] >= lim, f">= {lim}", f"{nm} [{kind}] {r}")
+        # 2026-12-26 recipe: closed lips after a sentence must not be drawn worse than by the renderer this one started from, and a
+        # blink must close the eyes (surprise used to stop half way)
+        nm, old = EMOTIONS.get(int(e), str(e)), ((m.get("detail_init") or {}).get(e) or {}).get("rest")
+        if "rest" in kinds and old:
+            v, o = kinds["rest"]["lips"], old["lips"]
+            add(f"rest_lips/{nm}", v, v >= min(o - 0.01, 0.85), f">= start {min(o - 0.01, 0.85):.2f}", f"{nm} closed lips")
+        if "shut" in kinds:
+            v = kinds["shut"]["visible"]
+            add(f"blink_closed/{nm}", v, v <= th["shut_max"], f"<= {th['shut_max']}", f"{nm} blink")
     failures = [c for c in checks if not c["ok"]]
     return {"pass": not failures and bool(checks), "stage": stage, "checks": checks, "failures": failures,
             "thresholds": th}

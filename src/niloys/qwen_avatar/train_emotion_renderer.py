@@ -69,12 +69,13 @@ from qwen_avatar import renderer_gate as RG                                     
 from qwen_avatar import renderer_regions as RR                                       # noqa: E402
 from qwen_avatar.dataset import atomic_write_text                                   # noqa: E402
 from qwen_avatar.emotion import NULL_IDX, NUM_EMOTIONS, eased_offset, offset_table   # noqa: E402
+from qwen_avatar.eye_blink import EyeBlink, loop_blinks                              # noqa: E402
 from qwen_avatar.monitor import Log, fmt_s, gpu_line                                 # noqa: E402
 from qwen_avatar.train import atomic_torch_save                                      # noqa: E402
 
 MARKER = "QWEN_EMOTION_V4"
-CAT_NAMES = ["data", "gen", "base", "transition", "offset"]
-STAGE_WEIGHTS = {"early": "0.40,0,0.30,0.15,0.15", "final": "0.25,0.30,0.20,0.15,0.10"}
+CAT_NAMES = ["data", "gen", "base", "transition", "offset", "rest", "switch"]      # the last two: runtime_bank (final stage)
+STAGE_WEIGHTS = {"early": "0.40,0,0.30,0.15,0.15,0,0", "final": "0.19,0.26,0.15,0.09,0.06,0.15,0.10"}
 EXIT_GATE_FAILED = 3
 EXIT_STALE = 5              # --check_current: the stage's renderer is missing or was built from different inputs
 EVAL_OFFSET = 1.0           # the gate's "offset" set: talking + 1.0 x the data's peak expression (renderer capability)
@@ -140,6 +141,13 @@ def blink_composite(cur, blink, mask, open_map, mode):
     return cur + mask * (blink - open_map)
 
 
+def undot(x):
+    """Remove the 1-pixel checkerboard the full renderer leaves on smooth skin (clearest under closed lips and on closed lids). Only the
+    diagonal +-+- pattern is taken out: horizontal and vertical lines, i.e. lashes and lip edges, pass unchanged."""
+    k = torch.tensor([[1., -2., 1.], [-2., 4., -2.], [1., -2., 1.]], device=x.device, dtype=x.dtype) / 16.0
+    return x - F.conv2d(F.pad(x, (1, 1, 1, 1), mode="reflect"), k.expand(3, 1, 3, 3), groups=3)
+
+
 class Teacher:
     """IMTRenderer on the avatar reference, with the runtime blink composite."""
 
@@ -192,6 +200,8 @@ class Teacher:
             self.open_maps = [m[self.open_idx:self.open_idx + 1].float() for m in self.blink_maps]
             act = torch.stack([(bm[t] - bm[self.open_idx]).norm() for t in range(bm.shape[0])])
             self.blink_active = (act > act.max() * 0.15).nonzero().flatten().tolist()
+            if blink_mode == "motion":
+                self.set_eyes(EyeBlink.load(device=device), bm)
         self.tone_fix = bool(tone_fix)
         if self.tone_fix:
             with torch.no_grad():                    # eyes-open neutral frame of ref.jpeg's own latent (no blink phase)
@@ -201,21 +211,47 @@ class Teacher:
                   f"{[round(-float(v) * 255, 1) for v in self.tone.flatten()]} (0-255); "
                   "a constant offset removes it from every teacher frame", flush=True)
 
+    eye = None                                            # blink_mode "motion" (eye_blink.py): the eyes really close, in every emotion
+
+    def set_eyes(self, eye, blink_motion):
+        self.eye = eye
+        lb = loop_blinks(blink_motion, eye)
+        self.blink_amount, self.blink_gaze, self.blink_closed = lb["amount"].to(self.device), lb["gaze"].to(self.device), lb["closed"]
+        self.blink_active = (self.blink_amount > 0.05).nonzero().flatten().tolist()
+
+    def _eye_area(self, m_c, m, phase):
+        """The eye ellipses show the motion with lifted squint / shut lids; everything else (mouth, cheeks) stays `m`."""
+        s = torch.zeros(m.shape[0], device=self.device) if phase is None else self.blink_amount[phase]
+        me = self.eye.eyes(m, s)
+        if float((me - m).abs().max()) < 1e-6:
+            return m_c
+        g = self.gen
+        e_c = g.latent_token_decoder(g.adapt(me, self.g_r.expand(m.shape[0], -1)))
+        return tuple(c + mk * (e - c) for c, e, mk in zip(m_c, e_c, self.eye_masks))
+
     @torch.no_grad()
     def render(self, motion, phase=None):
         """motion [B,32] raw, phase [B] long -> [B,3,512,512] in [0,1]."""
         B = motion.shape[0]
         g = self.gen
-        m_c = g.latent_token_decoder(g.adapt(motion.to(self.device, torch.float32), self.g_r.expand(B, -1)))
-        if self.blink_maps is not None and phase is not None:
-            idx = phase.to(self.device).long() % self.blink_len
+        motion = motion.to(self.device, torch.float32)
+        m_c = g.latent_token_decoder(g.adapt(motion, self.g_r.expand(B, -1)))
+        idx = None if phase is None or not self.blink_len else phase.to(self.device).long() % self.blink_len
+        if self.eye is not None:
+            m_c = self._eye_area(m_c, motion, idx)
+            idx = None if idx is None else self.blink_gaze[idx]            # of the loop itself only the small gaze shifts are left
+        if self.blink_maps is not None and idx is not None:
             comp = []
             for cur, bl, mk, op in zip(m_c, self.blink_maps, self.eye_masks, self.open_maps):
-                comp.append(blink_composite(cur, bl.index_select(0, idx).float(), mk, op, self.blink_mode))
+                comp.append(blink_composite(cur, bl.index_select(0, idx).float(), mk, op,
+                                            "delta" if self.eye is not None else self.blink_mode))
             m_c = tuple(comp)
         m_r = tuple(m.expand(B, -1, -1, -1) for m in self.m_r)
         f_r = [f.expand(B, -1, -1, -1) for f in self.f_r]
-        return (g.decode(m_c, m_r, f_r).float() + self.tone).clamp(0, 1)
+        img = g.decode(m_c, m_r, f_r).float()
+        if self.eye is not None:
+            img = undot(img)
+        return (img + self.tone).clamp(0, 1)
 
 
 # ---------------------------------------------------------------- face regions (PersonaPlex mask)
@@ -290,6 +326,12 @@ def bank_hash(args, stage):
     if stage == "final":          # only B2 has these; B1's hash (and with it every finished 05a) stays valid
         for k in ("loss_map", "detail_widths", "detail_lr", "loss_l1", "loss_vgg_all", "loss_vgg_face", "loss_l1_face", "loss_temporal", "anchor_weight"):
             h.update(f"recipe_{k}={getattr(args, k, None)};".encode())
+        if getattr(args, "runtime_sessions", 0) or getattr(args, "blink_mode", "") == "motion":      # 2026-12-26 recipe: closed lips,
+            from qwen_avatar import eye_blink, engine, lip_rest                                       # emotion changes, real blinks
+            for f in (eye_blink.FILE, lip_rest.FILE):
+                h.update(Path(f).read_bytes())
+            h.update(f"runtime={getattr(args, 'runtime_sessions', 0)};cats={getattr(args, 'cat_weights', None)};pb={getattr(args, 'p_blink', None)};lips={lip_rest.TARGET};"
+                     f"fade={engine.AudioMotionEngine.FADE_FRAMES};".encode())
     h.update(stage.encode())
     for f in (args.base, args.emotion_pack if stage == "final" else ""):
         if f:
@@ -408,6 +450,12 @@ def build_bank(args, device, log, stage):
         m = B.seqs[2]["m"][i]
         ramp = eased_offset((rng.uniform(0.3, 1.5) * offsets[e])[None], m.shape[0] // 2 + 1)[0, :m.shape[0]]
         B.add(4, m + ramp, e, False, B.seqs[2]["name"][i])
+
+    if stage == "final" and getattr(args, "runtime_sessions", 0) > 0:
+        from qwen_avatar.runtime_bank import runtime_sequences
+        for kind, m, e, val, name in runtime_sequences(args.base, args.emotion_pack, args.orig, args.mimi, data, clips, device,
+                                                       args.runtime_sessions, args.seed, log):
+            B.add(CAT_NAMES.index(kind), m, e, val, name)
 
     A_pool = B.pool(2, False) + B.pool(0, False)                               # neutral talking
     E_pool = B.pool(0, True) + (B.pool(1, True) * 2 if stage == "final" else [])
@@ -567,9 +615,10 @@ def make_eval_set(bank, blink_len, open_ph, n_per=16, win=16, seed=1234):
     return torch.cat(M), torch.cat(PH), idx
 
 
-def make_detail_set(bank, active, open_ph, n: int = 6, seed: int = 4321):
+def make_detail_set(bank, active, open_ph, n: int = 6, seed: int = 4321, closed=()):
     """Motions of the full-resolution detail check: per label n frames with open eyes and n frames inside a blink (the phases the
-    change-based gate never looked at), from the held-out real LoRA output (final) or the real clips. -> M, PH, [(label, kind)]"""
+    change-based gate never looked at), from the held-out real LoRA output (final) or the real clips. With the live motions in the bank
+    also n frames at rest (closed lips), and with real blinks n frames with the eyes shut. -> M, PH, [(label, kind)]"""
     rng, S = random.Random(seed), bank["seqs"]
     M, PH, tag = [], [], []
     for e in range(NUM_EMOTIONS):
@@ -587,13 +636,27 @@ def make_detail_set(bank, active, open_ph, n: int = 6, seed: int = 4321):
                 M.append(m[rng.randrange(m.shape[0])].float())
                 PH.append(open_ph if kind == "open" else active[int((k + 0.5) * len(active) / n)])
                 tag.append((e, kind))
+        if closed:                                                          # the same motions as "open", eyes shut
+            first = next(i for i, t in enumerate(tag) if t == (e, "open"))
+            for k in range(n):
+                M.append(M[first + k])
+                PH.append(closed[k % len(closed)])
+                tag.append((e, "shut"))
+        R = S.get(5) or {"m": []}
+        ids = [i for i in range(len(R["m"])) if R["emo"][i] == e and R["m"][i].shape[0] >= 40]         # a pause of >= 1.6 s
+        ids = [i for i in ids if R["val"][i]] or ids
+        for k in range(n if ids else 0):
+            m = R["m"][rng.choice(ids)]
+            M.append(m[rng.randrange(20, m.shape[0] - 6)].float())           # lips closed since the 14th frame, open again in the last 4
+            PH.append(open_ph)
+            tag.append((e, "rest"))
     return torch.stack(M), torch.tensor(PH, dtype=torch.long), tag
 
 
 @torch.no_grad()
 def detail_metrics(D, det, guard, device) -> dict:
     """{emotion: {open | blink: {region: fine-texture match with the teacher at 512 px}}} (1 = the teacher's own detail)."""
-    M, PH, tag, T, regions = det
+    M, PH, tag, T, regions = det[:5]
     M = torch.max(torch.min(M, guard[1]), guard[0])
     S = torch.cat([D(M[i:i + 8].to(device), PH[i:i + 8].to(device) if D.blink_emb is not None else None).float().clamp(0, 1).cpu()
                    for i in range(0, len(M), 8)]).numpy()
@@ -601,8 +664,70 @@ def detail_metrics(D, det, guard, device) -> dict:
     for e, kind in dict.fromkeys(tag):
         ids = [i for i, t in enumerate(tag) if t == (e, kind)]
         out.setdefault(str(e), {})[kind] = {r: RR.detail_match(S[ids], T[ids].float().numpy() / 255.0, regions[r])
-                                            for r in ("eyes", "upper", "lower", "sides")}
+                                            for r in ("eyes", "upper", "lower", "sides", "lips") if r in regions}
+        if kind == "shut":                                       # "shut" uses the same motions as "open", in the same order
+            op = [i for i, t in enumerate(tag) if t == (e, "open")]
+            out[str(e)][kind]["visible"] = max(still_open(S[a], T[a].float().numpy() / 255.0, T[b].float().numpy() / 255.0, regions["eyes"])
+                                               for a, b in zip(ids, op))
     return out
+
+
+def still_open(s, shut, open_, mask) -> float:
+    """How much of the open eye is left in frame s: 0 = the teacher's shut eye, 1 = its open eye. A faded iris or a see-through lid
+    counts with its strength (a colour threshold would call a grey iris closed)."""
+    d = (open_ - shut)[:, mask]
+    return float(((s - shut)[:, mask] * d).sum() / max(float((d * d).sum()), 1e-9))
+
+
+def visible(frames, thr) -> np.ndarray:
+    """[N,3,H,W] 0..1 -> [N] visible eye area (eye_open)."""
+    from qwen_avatar.eye_open import visible_eye
+    return visible_eye((np.asarray(frames).transpose(0, 2, 3, 1) * 255).round().astype(np.uint8), thr)
+
+
+@torch.no_grad()
+def calibrate_eyes(teacher, bank, log, n: int = 4):
+    """Check BEFORE the training that the teacher itself shuts its eyes in every emotion and that disgust keeps a clearly visible iris;
+    the two numbers of eye_blink.json are adjusted in small steps if this teacher needs it. -> the numbers used, or stop."""
+    from qwen_avatar.eye_open import NAMES, eye_threshold
+    thr = eye_threshold((teacher.ref[0].permute(1, 2, 0).cpu().numpy() * 255).round().astype(np.uint8))
+    rng, S, sets = random.Random(11), bank["seqs"], []
+    for e in range(NUM_EMOTIONS):
+        c = 2 if e == 0 else 1
+        ids = [i for i in range(len(S[c]["m"])) if e == 0 or S[c]["emo"][i] == e]
+        if not ids:
+            log("eyes: the bank has no output of the emotion pack for every emotion: not calibrated")
+            return thr
+        cand = torch.cat([S[c]["m"][rng.choice(ids)] for _ in range(20)])
+        o = teacher.eye.openness(cand.to(teacher.device)).cpu()
+        sets.append(cand[torch.argsort(o)[torch.linspace(0.3 * len(o), 0.8 * len(o), n).long()]])        # the usual open eyes, no blinks
+    M = torch.cat(sets)
+
+    def see(phase):
+        ph = torch.full((len(M),), phase, dtype=torch.long)
+        fr = torch.cat([teacher.render(M[i:i + 4], ph[i:i + 4]).cpu() for i in range(0, len(M), 4)]).numpy()
+        return visible(fr, thr).reshape(NUM_EMOTIONS, n)
+    fl0 = teacher.eye.floor
+    teacher.eye.floor = -99.0
+    before = see(teacher.open_idx).mean(1)
+    for add in (0.0, 0.3, 0.6):
+        teacher.eye.floor = fl0 + add
+        op = see(teacher.open_idx).mean(1)
+        if op[5] >= 0.64 * op[0]:
+            break
+    log("eyes: visible open eye of the teacher (neutral = 1), before -> with the squint limit: " + ", ".join(
+        f"{NAMES[e]} {before[e] / before[0]:.2f} -> {op[e] / op[0]:.2f}" for e in range(NUM_EMOTIONS)) + f" | floor {teacher.eye.floor:g}")
+    for _ in range(5):
+        sh = see(teacher.blink_closed[0]).max(1) / np.maximum(op, 1e-3)
+        if sh.max() <= 0.05:
+            break
+        teacher.eye.target -= 0.3
+    log("eyes: still visible with shut lids: " + ", ".join(f"{NAMES[e]} {100 * sh[e]:.0f} %" for e in range(NUM_EMOTIONS))
+        + f" | target {teacher.eye.target:g}")
+    if sh.max() > 0.15:
+        raise SystemExit("[eyes] the full renderer does not shut the eyes in every emotion with eye_blink.json, so the small renderer could "
+                         "not learn it. Nothing was trained. Send this log.")
+    return thr
 
 
 class Sampler:
@@ -616,7 +741,8 @@ class Sampler:
         self.S, self.mu_n = bank["seqs"], bank["mu_n"]
         self.tr = {c: [i for i in range(len(s["m"])) if not s["val"][i] and s["m"][i].shape[0] >= 3]
                    for c, s in self.S.items()}
-        w = torch.tensor([cw[c] if self.tr[c] else 0.0 for c in range(len(CAT_NAMES))])
+        cw = list(cw) + [0.0] * (len(CAT_NAMES) - len(cw))
+        w = torch.tensor([cw[c] if self.tr.get(c) else 0.0 for c in range(len(CAT_NAMES))])
         if float(w.sum()) <= 0:
             raise SystemExit("the motion bank has no trainable sequences")
         self.cw = w / w.sum()
@@ -683,6 +809,8 @@ class Evaluator:
         tone = getattr(teacher, "tone", None)                     # the teacher's colour correction is part of the cache key
         key = (f"{bank['hash']}|{Path(args.teacher).stat().st_size}|{teacher.blink_mode}|{self.M.shape[0]}|"
                f"tone={[round(float(v), 4) for v in tone.flatten()] if tone is not None else None}")
+        if getattr(teacher, "eye", None) is not None:
+            key += f"|eyes={teacher.eye.target:g},{teacher.eye.floor:g}"
         cache = Path(out) / "eval_cache.pt"
         c = torch.load(cache, map_location="cpu", weights_only=False) if cache.exists() else {}
         if c.get("key") == key:
@@ -698,14 +826,16 @@ class Evaluator:
         self.orig_metrics = None
         self.det = None
 
-    def set_detail(self, bank, teacher, regions512, log):
+    def set_detail(self, bank, teacher, regions512, log, eye_thr=0.0):
         """Full-resolution detail check (open eyes and blinks), teacher frames as uint8 in memory."""
-        M, PH, tag = make_detail_set(bank, list(getattr(teacher, "blink_active", []) or []), self.open_ph)
+        real = getattr(teacher, "eye", None) is not None and eye_thr
+        M, PH, tag = make_detail_set(bank, list(getattr(teacher, "blink_active", []) or []), self.open_ph,
+                                     closed=teacher.blink_closed if real else ())
         Mg = torch.max(torch.min(M, self.guard[1]), self.guard[0])
         T = torch.cat([(teacher.render(Mg[i:i + 4].to(self.device), PH[i:i + 4].to(self.device)) * 255).round().byte().cpu()
                        for i in range(0, len(M), 4)])
-        self.det = (M, PH, tag, T, regions512)
-        log(f"detail check: {len(M)} teacher frames at 512 px (open eyes + blinks, every emotion)")
+        self.det = (M, PH, tag, T, regions512, eye_thr)
+        log(f"detail check: {len(M)} teacher frames at 512 px ({', '.join(dict.fromkeys(k for _, k in tag))}; every emotion)")
 
     def baseline(self, orig):
         """Metrics of the original narrow renderer on the same frames = the neutral-quality / identity
@@ -814,8 +944,9 @@ def parse_args(argv=None):
     ap.add_argument("--teacher", required=True, help="IMTRenderer ckpt: the stage A fine-tune (renderer_avatar_ft.ckpt)")
     ap.add_argument("--ref", required=True, help="the avatar image (weights/ref.jpeg): reference of teacher AND student")
     ap.add_argument("--blink", default="", help="weights/blink_motion.pt ('' = no blink)")
-    ap.add_argument("--blink_mode", default="delta", choices=["auto", "delta", "replace", "none"],
-                    help="delta (default): the blink's eyelid deformation is ADDED to the current eyes, so an emotion's "
+    ap.add_argument("--blink_mode", default="delta", choices=["auto", "delta", "replace", "none", "motion"],
+                    help="motion: the eyes of every emotion really close and squinting has a limit (eye_blink.py; 05c since "
+                         "2026-12-26). delta (default): the blink's eyelid deformation is ADDED to the current eyes, so an emotion's "
                          "brows / eyes stay as drawn. replace: the neutral blink latent overwrites the eye ellipses "
                          "(the 05c v1 / rerun teachers drew a second, neutral eyebrow with it). auto: whichever the "
                          "ORIGINAL narrow renderer reproduces best on neutral talking (that is 'replace')")
@@ -830,6 +961,9 @@ def parse_args(argv=None):
     ap.add_argument("--p_offset_gen", type=float, default=0.5, help="share of LoRA clips shown with the eased display offset")
     ap.add_argument("--default_offset", type=float, default=1.0)
     ap.add_argument("--n_trans", type=int, default=600, help="neutral <-> emotion crossfade sequences")
+    ap.add_argument("--runtime_sessions", type=int, default=0, help="final stage: play this many sessions (speech, pause, emotion change) "
+                    "through the live engine and add closed lips / rest / emotion changes to the bank (runtime_bank.py)")
+    ap.add_argument("--mimi", default="", help="weights/mimi.safetensors (needed by --runtime_sessions)")
     ap.add_argument("--n_offset_bank", type=int, default=150, help="synthetic offset sequences (kept a small share)")
     ap.add_argument("--cat_weights", default="", help="sampling mass data,gen,base,transition,offset (default per stage)")
     ap.add_argument("--p_blink", type=float, default=0.25)
@@ -852,9 +986,10 @@ def parse_args(argv=None):
     ap.add_argument("--mouth_face_weight", type=float, default=2.0,
                     help="face-loss weight of the lips themselves (1 = the previous mask). Measured on the 05c rerun: "
                          "the mouth / jaw is the region where the final renderer is furthest from its teacher")
-    ap.add_argument("--loss_map", default="regions", choices=["regions", "balanced"],
+    ap.add_argument("--loss_map", default="regions", choices=["regions", "balanced", "balanced_lips"],
                     help="regions: eyes / brows / mouth outlines of the neutral face only (B1, 05c up to V8: cheeks, sides and jaw "
-                         "edge got no masked loss, the eyes 3 %%). balanced: every region has a fixed share (renderer_regions.SHARES)")
+                         "edge got no masked loss, the eyes 3 %%). balanced: every region has a fixed share (renderer_regions.SHARES). "
+                         "balanced_lips: the lips have their own share (SHARES_LIPS)")
     ap.add_argument("--detail_widths", default="", help="e.g. 128,96,64,24: add a zero-initialised detail branch (64 .. 512 px) to the "
                     "student (student/renderer.py); empty = the init's own network")
     ap.add_argument("--detail_lr", type=float, default=0.0, help="peak learning rate of the detail branch (0 = --lr): it starts from "
@@ -877,9 +1012,22 @@ def parse_args(argv=None):
     a = ap.parse_args(argv)
     if a.stage == "final" and not a.emotion_pack:
         raise SystemExit("--stage final needs --emotion_pack (the trained LoRA)")
+    if a.stage == "final" and a.runtime_sessions > 0 and not a.mimi:
+        raise SystemExit("--runtime_sessions needs --mimi (weights/mimi.safetensors)")
     if not a.cat_weights:
         a.cat_weights = STAGE_WEIGHTS[a.stage]
     return a
+
+
+def detail_line(det) -> str:
+    kinds = list(det[sorted(det)[0]])
+    s = "detail match with the teacher (512 px; 1 = same lashes / iris / skin), " + " | ".join(kinds) + ": " + "; ".join(
+        f"{RG.EMOTIONS[int(e)]} " + " ".join(f"{r} " + "|".join(f"{v[r]:.2f}" for v in det[e].values())
+                                            for r in ("eyes", "sides", "lower", "lips") if r in det[e][kinds[0]]) for e in sorted(det))
+    if "shut" in kinds:
+        s += " || eye still visible in a blink (0 = closed): " + ", ".join(
+            f"{RG.EMOTIONS[int(e)]} {100 * det[e]['shut']['visible']:.0f} %" for e in sorted(det) if "shut" in det[e])
+    return s
 
 
 def save_eval_png(path, ev, S, bank_ids):
@@ -956,7 +1104,7 @@ def main(argv=None):
     orig, orig_pack = load_student_renderer(a.orig, device)
     if a.blink_mode == "auto" and teacher.blink_maps is not None:
         inherited = (init_pack_peek(a.init).get("emotion_renderer") or {}).get("blink_mode")
-        if inherited in ("delta", "replace"):          # B2 keeps the composite B1 was gated with
+        if inherited in ("delta", "replace", "motion"):          # B2 keeps the composite B1 was gated with
             teacher.blink_mode = inherited
             log(f"blink mode inherited from {Path(a.init).name}: {inherited}")
         else:
@@ -986,21 +1134,27 @@ def main(argv=None):
     if ref_lm is not None:
         ref_u8 = (teacher.ref[0].permute(1, 2, 0).cpu().numpy() * 255).round().astype(np.uint8)
         regions512 = RR.loss_regions(ref_u8, ref_lm)
-    if a.loss_map == "balanced":
+    if a.loss_map.startswith("balanced"):
         if regions512 is None:
             raise SystemExit("--loss_map balanced needs the face landmarks of ref.jpeg (face_alignment)")
-        old = {k: float(mask[0, 0].cpu()[torch.from_numpy(v)].sum() / mask.sum()) for k, v in regions512.items()}
-        mask = torch.from_numpy(RR.balanced_map(regions512))[None, None].to(device)
+        lm_regions, shares = (RR.with_lips(regions512, ref_lm), RR.SHARES_LIPS) if a.loss_map == "balanced_lips" else (regions512, RR.SHARES)
+        old = {k: float(mask[0, 0].cpu()[torch.from_numpy(v)].sum() / mask.sum()) for k, v in lm_regions.items()}
+        mask = torch.from_numpy(RR.balanced_map(lm_regions, shares))[None, None].to(device)
         log("loss map balanced: share of the masked loss " + ", ".join(
             f"{k} {100 * float(mask[0, 0].cpu()[torch.from_numpy(v)].sum() / mask.sum()):.0f} % (was {100 * old[k]:.0f} %)"
-            for k, v in regions512.items()))
+            for k, v in lm_regions.items()))
+    if regions512 is not None:
+        regions512 = {**regions512, "lips": RR.lips_region(ref_u8.shape[:2], ref_lm)}          # only for the detail check
+    eye_thr = 0.0
+    if getattr(teacher, "eye", None) is not None:
+        eye_thr = calibrate_eyes(teacher, bank, log)
     guard = (bank["range_lo"], bank["range_hi"])
     log(f"range guard (raw motion, train range + 10 %): |lo| max {float(guard[0].abs().max()):.1f}, "
         f"hi max {float(guard[1].max()):.1f}")
 
     ev = Evaluator(bank, teacher, orig, regions, a, blink_len, open_ph, device, out, log)
     if regions512 is not None:
-        ev.set_detail(bank, teacher, regions512, log)
+        ev.set_detail(bank, teacher, regions512, log, eye_thr)
     base_m = ev.baseline(orig)
     init_m, S0 = ev.metrics(D)
     init_m["vs_orig"] = RG.psnr_np(S0[np.concatenate(ev.idx["windows"]["base"])].float().numpy(),
@@ -1009,6 +1163,9 @@ def main(argv=None):
     tsets = ("data", "offset") + (("gen",) if a.stage == "final" else ())
     g0 = RG.check_gate(base_m, base_m, transfer_sets=tsets, stage="baseline(original narrow)")
     log(RG.format_gate(g0, "BASELINE original renderer_narrow vs teacher (its transfer/visibility failures are the problem)"))
+    init_detail = init_m.get("detail")
+    if init_detail:
+        log("INIT " + detail_line(init_detail))
     if str(Path(a.init).resolve()) != str(Path(a.orig).resolve()):
         gi = RG.check_gate(init_m, base_m, transfer_sets=tsets, stage="init")
         log(RG.format_gate(gi, f"INIT {Path(a.init).name} (the start of this stage)"))
@@ -1096,15 +1253,15 @@ def main(argv=None):
             m, S = ev.metrics(ema)
             flat = np.concatenate([np.asarray(w) for w in ev.idx["windows"]["base"]]) if "base" in ev.idx["windows"] else None
             m["vs_orig"] = RG.psnr_np(S[flat].float().numpy(), ev.O[flat].float().numpy()) if flat is not None else None
+            if init_detail:
+                m["detail_init"] = init_detail
             g = RG.check_gate(m, base_m, transfer_sets=tsets, stage=a.stage)
             score = RG.selection_score(m, tsets)
             assert_frozen(ema, frozen, f"step {step}")
             log(RG.format_gate(g, f"eval step {step} (EMA)") + f"\n   selection score {score:.4f}; localization " +
                 json.dumps({k_: round(v_, 2) for k_, v_ in m["localization"].items()}))
             if m.get("detail"):
-                log("   detail match with the teacher (512 px; 1 = same lashes / iris / skin), open | blink: " + "; ".join(
-                    f"{RG.EMOTIONS[int(e)]} " + " ".join(f"{r} " + "|".join(f"{m['detail'][e][k_][r]:.2f}" for k_ in m["detail"][e])
-                                                        for r in ("eyes", "sides", "lower")) for e in sorted(m["detail"])))
+                log("   " + detail_line(m["detail"]))
             hist["evals"].append({"step": step, "pass": g["pass"], "score": score, "n_fail": len(g["failures"]),
                                   "failures": [c["name"] for c in g["failures"]], "psnr": m["psnr"],
                                   "identity": m["identity"], "vs_orig": m["vs_orig"], "detail": m.get("detail")})
@@ -1112,6 +1269,8 @@ def main(argv=None):
                   "step": step, "val_psnr": float(m["psnr"].get("data", {}).get("full", float("nan"))),
                   "emotion_renderer": {"marker": MARKER, "stage": a.stage, "teacher": str(a.teacher), "ref": str(a.ref),
                                        "blink_mode": teacher.blink_mode, "teacher_tone_fix": teacher.tone_fix,
+                                       "blink": None if getattr(teacher, "eye", None) is None else {
+                                           "closed": teacher.blink_closed, "target": teacher.eye.target, "floor": teacher.eye.floor},
                                        "orig": str(a.orig), "init": str(a.init),
                                        "emotion_pack": str(a.emotion_pack), "bank": want, "loss_map": a.loss_map,
                                        "detail": m.get("detail"), "gate_pass": g["pass"],

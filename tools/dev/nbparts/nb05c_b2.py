@@ -12,19 +12,28 @@ header("Stage B2 · Start the final narrow-renderer distillation")
 B2 = WORK / "renderer_final"
 B2.mkdir(parents=True, exist_ok=True)
 B2_INIT = EARLY
-if B2_RESUME_FROM_PREVIOUS:
-    # the finished renderer of the old recipe already draws all emotions: refining it is a shorter way than starting at B1 again.
-    # It is copied once, because renderer_final/ and export/ are overwritten by this run.
-    _keep = B1 / "renderer_b2_previous.pt"
-    if not _keep.exists() and (B2 / "renderer_emotion_final.pt").exists():
-        _rc_old, _o = psh('"$PY" -c "import torch,sys; e=torch.load(sys.argv[1],map_location=\'cpu\',weights_only=False)[\'emotion_renderer\']; '
-                          'print(\'OLD\' if e.get(\'gate_pass\') and e.get(\'loss_map\') in (None,\'regions\') else \'NEW\')" '
-                          + shlex.quote(str(B2 / "renderer_emotion_final.pt")), quiet=True, check=False)
-        if _rc_old == 0 and "OLD" in _o:
-            shutil.copyfile(B2 / "renderer_emotion_final.pt", _keep)
+if B2_START_RENDERER and not Path(B2_START_RENDERER).exists():
+    fail(f"B2_START_RENDERER does not exist: {B2_START_RENDERER}")
+if B2_START_RENDERER or B2_RESUME_FROM_PREVIOUS:
+    # The finished renderer of the previous recipe already draws all emotions sharply: refining it is a shorter way than starting at B1
+    # again. It is copied once, because renderer_final/ and export/ are overwritten by this run.
+    _keep = B1 / "renderer_v8_start.pt"
+    _cand = [Path(B2_START_RENDERER)] if B2_START_RENDERER else [B2 / "renderer_emotion_final.pt", WORK / "export" / "renderer_emotion_final.pt"]
+    for _c in _cand:
+        if _keep.exists() or not _c.exists():
+            continue
+        _rc_old, _o = psh('"$PY" -c "import torch,sys; e=torch.load(sys.argv[1],map_location=\'cpu\',weights_only=False).get(\'emotion_renderer\') or {}; '
+                          'print(\'START\' if e.get(\'gate_pass\') and e.get(\'stage\')==\'final\' and e.get(\'blink_mode\')!=\'motion\' else \'OTHER\')" '
+                          + shlex.quote(str(_c)), quiet=True, check=False)
+        if _rc_old == 0 and "START" in _o:
+            shutil.copyfile(_c, _keep)
+        elif B2_START_RENDERER:
+            fail(f"{_c} is not a finished 05c renderer of the previous recipe: {_o[-300:]}")
     if _keep.exists():
         B2_INIT = _keep
-ok(f"stage B2 starts from {B2_INIT.name}")
+(ok if B2_INIT != EARLY else warn)(f"stage B2 starts from {B2_INIT.name}" + ("" if B2_INIT != EARLY else
+    ": no finished 05c renderer was found on this pod. That works too but the sharp V8 details are learned again: set "
+    "B2_START_RENDERER to the renderer notebook 04 streams, or raise B2_STEPS to 30000."))
 B2_ARGS = (f'--stage final --emotion_data {shlex.quote(str(DATA))} '
            f'--base {shlex.quote(str(ADAPTER))} --emotion_pack {shlex.quote(str(PACK))} '
            f'--orig "$W/renderer_narrow.pt" --init {shlex.quote(str(B2_INIT))} --teacher {shlex.quote(str(FT_CKPT))} '
@@ -32,7 +41,8 @@ B2_ARGS = (f'--stage final --emotion_data {shlex.quote(str(DATA))} '
            f'--require_gate {shlex.quote(str(FT_EXP / "teacher_gate.json"))},{shlex.quote(str(B1 / "gate.json"))} '
            f'--out {shlex.quote(str(B2))} --steps {B2_STEPS} --warmup {B2_WARMUP} --batch {B2_BATCH} --lr {B2_LR} '
            f'--eval_every {B2_EVAL_EVERY} --gen_clips {B2_GEN_CLIPS} --gen_cfgs {B2_GEN_CFGS} --n_trans {B2_TRANS} '
-           f'--loss_map {B2_LOSS_MAP} --detail_widths {B2_DETAIL_WIDTHS} --detail_lr {B2_DETAIL_LR} '
+           f'--runtime_sessions {B2_RUNTIME_SESSIONS} --mimi "$W/mimi.safetensors" --p_blink {B2_P_BLINK} '
+           f'--loss_map {B2_LOSS_MAP} --detail_widths {B2_DETAIL_WIDTHS} --detail_lr {B2_DETAIL_LR if B2_INIT != EARLY else 5e-4} '
            f'--loss_vgg_face {B2_VGG_FACE} --loss_vgg_all {B2_VGG_ALL} --loss_l1_face {B2_LOSS_L1_FACE} '
            f'--loss_temporal {B2_LOSS_TEMPORAL} --default_offset {DEFAULT_OFFSET} --device cuda')
 if (B2 / "renderer_emotion_final.pt").exists() and not job_running("renderer_final"):
@@ -74,7 +84,7 @@ elif rc == 3 or not (g and g.get("pass")) or not FINAL.exists():
          "(and in renderer_final/gate.json). Do NOT use renderer_early.pt as a substitute for the real run. Typical causes: "
          "transfer / corr -> more B2_STEPS or capacity; spike / jerk -> bank coverage of the LoRA's peaks (raise "
          "B2_GEN_CLIPS / B2_GEN_CFGS) or B2_LOSS_TEMPORAL; neutral_quality / identity -> lower B2_LR; detail -> eyes / sides are not "
-         "as sharp as the full renderer. renderer_final/best_any.pt keeps the best attempt for diagnosis.")
+         "as sharp as the full renderer; rest_lips -> closed lips not sharper than before; blink_closed -> eyes stay open in a blink. renderer_final/best_any.pt keeps the best attempt for diagnosis.")
 else:
     ok(f"Stage B2 gate passed: {FINAL}")
 '''

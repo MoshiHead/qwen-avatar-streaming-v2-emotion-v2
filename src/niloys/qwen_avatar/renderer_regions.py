@@ -14,6 +14,9 @@ from __future__ import annotations
 import numpy as np
 
 SHARES = {"eyes": 0.25, "upper": 0.20, "lower": 0.25, "sides": 0.25, "background": 0.05}
+# The lips are ~1/5 of "lower" (nose to chin), and lower had the weakest texture match in every emotion (V8 05c run 2: disgust 0.60,
+# happy 0.67, surprise 0.72): the lips get their own share.
+SHARES_LIPS = {"eyes": 0.27, "upper": 0.17, "lips": 0.18, "lower": 0.13, "sides": 0.20, "background": 0.05}
 
 
 def silhouette(ref_u8, lm_px, grow: int = 10) -> np.ndarray:
@@ -62,6 +65,23 @@ def loss_regions(ref_u8, lm) -> dict:
     e, u, lo, f = eyes > 0, upper > 0, lower > 0, silhouette(ref_u8, p)
     f = f | e | u | lo
     return {"eyes": e, "upper": u & ~e, "lower": lo & ~e & ~u, "sides": f & ~e & ~u & ~lo, "background": ~f}
+
+
+def lips_region(shape, lm) -> np.ndarray:
+    """bool [H,W]: ellipse around the lips, wide enough for a smile and an open mouth."""
+    import cv2
+    h, w = shape
+    q = np.asarray(lm, np.float32)[48:60, :2] * np.array([w, h], np.float32)
+    c, mw = (q.min(0) + q.max(0)) / 2, float(np.ptp(q[:, 0]))
+    m = np.zeros((h, w), np.uint8)
+    cv2.ellipse(m, (int(c[0]), int(c[1] + 0.06 * mw)), (int(0.72 * mw), int(0.42 * mw)), 0, 0, 360, 1, -1)
+    return m > 0
+
+
+def with_lips(regions: dict, lm) -> dict:
+    """The disjoint regions of loss_regions with the lips taken out of "lower"."""
+    lips = lips_region(regions["lower"].shape, lm) & regions["lower"]
+    return {**regions, "lips": lips, "lower": regions["lower"] & ~lips}
 
 
 def balanced_map(regions: dict, shares: dict = SHARES) -> np.ndarray:

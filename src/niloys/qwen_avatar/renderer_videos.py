@@ -174,6 +174,8 @@ def main():
     bm = a.blink_mode or er.get("blink_mode") or "delta"           # default: exactly what the distillation used
     teacher = Teacher(a.teacher, a.ref, a.blink or None, dev, a.imtalker_dir, bm if a.blink else "none",
                       tone_fix=bool(er.get("teacher_tone_fix", False)))      # the same teacher the students were gated on
+    if teacher.eye is not None and er.get("blink"):
+        teacher.eye.target, teacher.eye.floor = float(er["blink"]["target"]), float(er["blink"]["floor"])
     blink = int(getattr(D_fin.cfg, "blink_len", 0) or 0)
     print(f"[videos] cfg {cfg:g} offset {off:g} gain {gain:g} | teacher {Path(a.teacher).name} | original "
           f"{Path(a.orig).name} | final {Path(a.final).name} (step {fin_pack.get('step')})", flush=True)

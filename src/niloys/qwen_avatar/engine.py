@@ -28,7 +28,7 @@ hold would keep it. qwen_avatar/lip_rest.py reads the lip gap from the motion an
 
 Warm emotions (`warm_emotions`, 2026-12-26). All six emotions run side by side (EmotionMotionStudent.enable_warm); set_emotion()
 fades from the shown one to the new one in FADE_FRAMES. Both follow the speech, so the lips keep articulating during a switch and
-the new face is complete after ~0.5 s (before: 1-2 s, the old label was still in the student's memory).
+the new face is complete after ~0.7 s (before: 1-2 s, the old label was still in the student's memory).
 """
 from __future__ import annotations
 
@@ -151,8 +151,8 @@ class AudioMotionEngine:
                 self.lips = None
         self.D = t19.load_distilled_renderer(renderer_path, self.device)
         self.r_dtype = next(self.D.parameters()).dtype
-        self.guard = self._load_guard(renderer_path)
         self.blink_len = int(getattr(self.D.cfg, "blink_len", 0) or 0)
+        self.guard = self._load_guard(renderer_path)
         self.render_cursor = 0
         self.timing = {"feat_student_ms": 0.0, "render_ms": 0.0}
         print(f"[qwen_avatar] engine ready: context={self.k} lookahead={self.L} "
@@ -167,7 +167,11 @@ class AudioMotionEngine:
         applied before the renderer, so it never sees a motion outside its training range (a peak it
         was not trained on is what makes frames flicker or vanish). Older renderers: no guard."""
         rp = torch.load(renderer_path, map_location="cpu", weights_only=False)
-        g = (rp.get("emotion_renderer") or {}).get("range_guard")
+        er = rp.get("emotion_renderer") or {}
+        if (er.get("blink") or {}).get("closed") and self.blink_len > 0:
+            from qwen_avatar.eye_blink import BlinkOrder                # a renderer whose blinks close every emotion's eyes
+            self.blinks = BlinkOrder(self.blink_len, er["blink"]["closed"])
+        g = er.get("range_guard")
         if not g:
             return None
         lo, hi = (torch.tensor(x, dtype=self.r_dtype, device=self.device) for x in g)
@@ -209,8 +213,9 @@ class AudioMotionEngine:
         return motion
 
     IDLE_RMS = 0.003                                         # ~ -50 dBFS: digital silence and the TTS noise floor
-    FADE_FRAMES = 12                                         # 480 ms between two emotions (warm emotions)
+    FADE_FRAMES = 18                                         # 720 ms between two emotions (warm emotions); 12 looked like a snap
     _fade, _fading = None, False                             # (weights at the start, target label, frames done)
+    blinks = None                                            # eye_blink.BlinkOrder; None = the renderer's plain blink loop
     lips, _silent = None, 0                                  # closed lips in silence (lip_rest.LipRest); off by default
     idle_steps, _quiet, _idle = 0, 0, None                   # hold off unless the constructor sets it
     _IDLE_KEYS = (t19.K_KEY, t19.V_KEY, t19.F_KEY, t19.PM_KEY, t19.N_KEY, "_student_gain_mu")
@@ -354,7 +359,10 @@ class AudioMotionEngine:
             mo = torch.max(torch.min(mo, self.guard[1]), self.guard[0])
         n = int(mo.shape[0])
         if self.blink_len > 0:
-            ph = (torch.arange(n, device=self.device) + self.render_cursor) % self.blink_len
+            if self.blinks is not None:
+                ph = torch.tensor(self.blinks.next(n), device=self.device)
+            else:
+                ph = (torch.arange(n, device=self.device) + self.render_cursor) % self.blink_len
             img = self.D(mo, ph)
         else:
             img = self.D(mo)
@@ -373,6 +381,8 @@ class AudioMotionEngine:
             torch.cuda.synchronize()
         self.reset()
         self.render_cursor = 0
+        if self.blinks is not None:
+            self.blinks.reset()
         print(f"[qwen_avatar] warmup {steps} steps in {(time.perf_counter() - t0) * 1000:.0f} ms; "
               f"last step feat+student={self.timing['feat_student_ms']:.2f} ms "
               f"render(2 frames)={self.timing['render_ms']:.2f} ms", flush=True)
